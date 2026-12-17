@@ -1,0 +1,290 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gmw_mobile/core/theme/gmw_theme.dart';
+import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/widgets/region_overview_panel.dart';
+import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
+import 'package:gmw_mobile/features/stats/services/gmw_stats_database.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
+
+class _DiskAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    final file = File(key);
+    final bytes = await file.readAsBytes();
+    return ByteData.sublistView(bytes);
+  }
+}
+
+void main() {
+  test('opens GMW v4.1.12 gmw_stats.sqlite with 7 countries and returns exact extent & change stats', () async {
+    final tempDir = await Directory.systemTemp.createTemp('gmw_sqlite_test_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final db = GmwStatsDatabase(
+      documentsDirectoryProvider: () async => tempDir,
+      assetBundle: _DiskAssetBundle(),
+    );
+    await db.initialize();
+    addTearDown(db.close);
+
+    expect(db.isOpen, isTrue);
+    expect(db.getMetadata('portolan_spec'), '0.3.0');
+    expect(db.getMetadata('dataset'), 'GMW v4.1.12 (corrected area)');
+
+    final allAois = db.searchAois('');
+    expect(allAois, hasLength(7));
+    expect(allAois.map((a) => a.name).toList(), [
+      'Bangladesh',
+      'Ecuador',
+      'Guinea-Bissau',
+      'Indonesia',
+      'Mozambique',
+      'Senegal',
+      'Thailand',
+    ]);
+    expect(allAois.every((a) => a.category == 'Country'), isTrue);
+
+    final senegalMatches = db.searchAois('SEN');
+    expect(senegalMatches, hasLength(1));
+    expect(senegalMatches.first.id, 'SEN');
+
+    // Indonesia: 1985 vs 2025 extent, 1985->2025 & 1985->2020 (un-shifted) change
+    final idn2025 = db.getStatsForAoi(
+      aoiId: 'IDN',
+      extentYear: 2025,
+      netChangeStartYear: 1985,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2026',
+      alertTargetMonth: 'Oct 2026',
+    );
+    final idn1985 = db.getStatsForAoi(
+      aoiId: 'IDN',
+      extentYear: 1985,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2026',
+      alertTargetMonth: 'Oct 2026',
+    );
+    final idn2020 = db.getStatsForAoi(
+      aoiId: 'IDN',
+      extentYear: 2020,
+      netChangeStartYear: 1985,
+      netChangeEndYear: 2020,
+      alertRefMonth: 'Jan 2026',
+      alertTargetMonth: 'Oct 2026',
+    );
+
+    expect(idn2025, isNotNull);
+    expect(idn1985, isNotNull);
+    expect(idn2020, isNotNull);
+
+    expect(idn2025!.extentAreaHa, closeTo(3146543.55, 0.1));
+    expect(idn1985!.extentAreaHa, closeTo(3350915.55, 0.1));
+    expect(idn2025.gainHa, closeTo(322636.11, 0.1));
+    expect(idn2025.lossHa, closeTo(-527008.11, 0.1));
+    expect(idn2025.gainHa + idn2025.lossHa, closeTo(idn2025.netChangeHa, 0.01));
+    expect(
+      idn2025.netChangeHa,
+      closeTo(idn2025.extentAreaHa - idn1985.extentAreaHa, 0.5),
+    );
+    // Verify un-shifted 1985->2020 matches extent[2020] - extent[1985]
+    expect(
+      idn2020!.netChangeHa,
+      closeTo(idn2020.extentAreaHa - idn1985.extentAreaHa, 0.5),
+    );
+    expect(idn2025.medianAgeYears, isNull);
+    expect(idn2025.formattedMedianAge, '—');
+
+    // Senegal & Bangladesh spot checks
+    final sen2025 = db.getStatsForAoi(
+      aoiId: 'SEN',
+      extentYear: 2025,
+      netChangeStartYear: 1985,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2026',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(sen2025!.extentAreaHa, closeTo(158428.88, 0.1));
+    expect(sen2025.netChangeHa, closeTo(34942.96, 0.2));
+
+    final bgd2025 = db.getStatsForAoi(
+      aoiId: 'BGD',
+      extentYear: 2025,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2019',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(bgd2025!.extentAreaHa, closeTo(428101.36, 0.1));
+    expect(bgd2025.netChangeHa, closeTo(-760.56, 0.2));
+    expect(bgd2025.totalAlerts, 60038);
+    expect(bgd2025.alertAgeBuckets, [40258, 12360, 4271, 485, 2664]);
+    expect(bgd2025.alertMonthlySeries, hasLength(94));
+    expect(bgd2025.alertMonthlySeries.first.year, 2019);
+    expect(bgd2025.alertMonthlySeries.first.month, 1);
+    expect(bgd2025.alertMonthlySeries.last.year, 2026);
+    expect(bgd2025.alertMonthlySeries.last.month, 10);
+    expect(
+      bgd2025.alertMonthlySeries.fold<int>(0, (sum, p) => sum + p.count),
+      bgd2025.totalAlerts,
+    );
+
+    // Narrowing alerts to Jan 2026 - Oct 2026 excludes all >24m alerts.
+    final bgd2026Only = db.getStatsForAoi(
+      aoiId: 'BGD',
+      extentYear: 2025,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2026',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(bgd2026Only!.totalAlerts, greaterThan(0));
+    expect(bgd2026Only.totalAlerts, lessThan(bgd2025.totalAlerts));
+    expect(bgd2026Only.alertAgeBuckets[0], 0);
+    expect(bgd2026Only.alertMonthlySeries, hasLength(10));
+
+    // Indonesia full-range alert count check.
+    final idnFullAlerts = db.getStatsForAoi(
+      aoiId: 'IDN',
+      extentYear: 2025,
+      netChangeStartYear: 1985,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2019',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(idnFullAlerts!.totalAlerts, 136413);
+  });
+
+  test('automatically upgrades a stale on-disk prototype DB when bundled DB is newer', () async {
+    final tempDir = await Directory.systemTemp.createTemp('gmw_sqlite_upg_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final statsDir = Directory(p.join(tempDir.path, 'stats'));
+    await statsDir.create(recursive: true);
+    final staleFile = File(p.join(statsDir.path, 'gmw_stats.sqlite'));
+    final staleDb = sqlite3.open(staleFile.path);
+    staleDb.execute(
+      'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);',
+    );
+    staleDb.execute(
+      "INSERT INTO metadata (key, value) VALUES ('updated_at', '2026-12-12T00:00:00Z');",
+    );
+    staleDb.close();
+
+    final db = GmwStatsDatabase(
+      documentsDirectoryProvider: () async => tempDir,
+      assetBundle: _DiskAssetBundle(),
+    );
+    await db.initialize();
+    addTearDown(db.close);
+
+    expect(db.getMetadata('updated_at'), GmwStatsDatabase.bundledDbUpdatedAt);
+    expect(db.searchAois(''), hasLength(7));
+  });
+
+  testWidgets(
+    'RegionOverviewPanel shows real SQLite Extent and Net Change even when map layers are toggled OFF',
+    (WidgetTester tester) async {
+      final loaded = await tester.runAsync(() async {
+        final tempDir = await Directory.systemTemp.createTemp('gmw_stats_ui_');
+        final db = GmwStatsDatabase(
+          documentsDirectoryProvider: () async => tempDir,
+          assetBundle: _DiskAssetBundle(),
+        );
+        await db.initialize();
+        final bgd = db.getAoiById('BGD')!;
+        final snapshot = db.getStatsForAoi(
+          aoiId: 'BGD',
+          extentYear: 2025,
+          netChangeStartYear: 1985,
+          netChangeEndYear: 2025,
+          alertRefMonth: 'Jan 2026',
+          alertTargetMonth: 'Oct 2026',
+        )!;
+        db.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+        return (bgd: bgd, snapshot: snapshot);
+      });
+      final bgd = loaded!.bgd;
+      final snapshot = loaded.snapshot;
+
+      final container = ProviderContainer(
+        overrides: [
+          activeAoiStatsProvider.overrideWith((ref) async => snapshot),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Select Bangladesh and toggle Mangrove Extent OFF (Mangrove Net Change is already OFF).
+      final notifier = container.read(mapStateProvider.notifier);
+      notifier.selectAoi(bgd);
+      notifier.toggleLayer(GmwLayerId.mangroveExtent);
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.mangroveExtent)
+            .enabled,
+        isFalse,
+      );
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.mangroveChange)
+            .enabled,
+        isFalse,
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: GmwTheme.light(),
+            home: const Scaffold(
+              body: SingleChildScrollView(child: RegionOverviewPanel()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bangladesh'), findsOneWidget);
+      expect(find.text('428,101 ha'), findsOneWidget);
+      expect(find.text('+4,099.5 ha'), findsOneWidget);
+      expect(find.text('+30,327.3 ha'), findsOneWidget);
+      expect(find.text('-26,227.8 ha'), findsOneWidget);
+      expect(
+        find.byKey(const Key('stats_extent_year_dropdown')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stats_change_start_dropdown')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('stats_change_end_dropdown')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('alerts_timeseries_chart')), findsOneWidget);
+      for (final label in ['>24m', '12-24', '6-12', '3-6m', '<3m']) {
+        expect(find.text(label), findsOneWidget);
+      }
+    },
+  );
+}

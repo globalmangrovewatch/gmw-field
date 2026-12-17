@@ -1,0 +1,544 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
+import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
+
+/// Optional local session storage injected in `main.dart` (null in pure widget tests).
+final mapSessionStorageProvider = Provider<MapSessionStorage?>((ref) => null);
+
+/// Previously persisted session loaded before `runApp()` in `main.dart`.
+final initialAppSessionProvider = Provider<PersistedAppSession?>((ref) => null);
+
+class MapStateNotifier extends Notifier<MapState> {
+  static const MonthYear defaultAlertMinMonth = MonthYear(2020, 1);
+  static const MonthYear defaultAlertMaxMonth = MonthYear(2026, 10);
+
+  bool _restoredAlertDates = false;
+
+  @override
+  MapState build() {
+    final defaultAlertMonths = MonthYear.buildRange(
+      defaultAlertMinMonth,
+      defaultAlertMaxMonth,
+      descending: true,
+    );
+    final defaultState = MapState(
+      activeAoi: gmwDefaultBangladeshAoi,
+      basemap: BasemapMode.satellite,
+      activeSheetTab: MapSheetTab.layers,
+      layerOrder: const [
+        GmwLayerId.deforestationAlerts,
+        GmwLayerId.mangroveExtent,
+        GmwLayerId.mangroveExtent2020,
+        GmwLayerId.mangroveChange,
+        GmwLayerId.mangroveAge2025,
+        GmwLayerId.yearsSinceLoss,
+        GmwLayerId.monthlyMosaics,
+      ],
+      layers: {
+        GmwLayerId.mangroveExtent: const MapLayerConfig(
+          id: GmwLayerId.mangroveExtent,
+          title: 'Mangrove Extent',
+          subtitle: '30m (1985–2025)',
+          enabled: true,
+          opacity: 0.75,
+          primaryPeriodTitle: 'Extent Year',
+          primaryPeriodValue: '2025 (Latest)',
+          availablePrimaryPeriods: [
+            '2025 (Latest)',
+            '2024',
+            '2023',
+            '2022',
+            '2021',
+            '2020',
+            '2019',
+            '2018',
+            '2017',
+            '2016',
+            '2015',
+            '2014',
+            '2013',
+            '2012',
+            '2011',
+            '2010',
+            '2009',
+            '2008',
+            '2007',
+            '2006',
+            '2005',
+            '2004',
+            '2003',
+            '2002',
+            '2001',
+            '2000',
+            '1999',
+            '1998',
+            '1997',
+            '1996',
+            '1995',
+            '1994',
+            '1993',
+            '1992',
+            '1991',
+            '1990',
+            '1989',
+            '1988',
+            '1987',
+            '1986',
+            '1985',
+          ],
+        ),
+        GmwLayerId.mangroveExtent2020: const MapLayerConfig(
+          id: GmwLayerId.mangroveExtent2020,
+          title: 'Mangrove Extent 2020',
+          subtitle: 'High-res 10m baseline',
+          enabled: false,
+          opacity: 0.75,
+        ),
+        GmwLayerId.mangroveChange: const MapLayerConfig(
+          id: GmwLayerId.mangroveChange,
+          title: 'Mangrove Net Change',
+          subtitle: 'Habitat trajectory',
+          enabled: false,
+          opacity: 0.70,
+          primaryPeriodTitle: 'Start Year',
+          primaryPeriodValue: '2015',
+          availablePrimaryPeriods: [
+            '1985',
+            '1986',
+            '1987',
+            '1988',
+            '1989',
+            '1990',
+            '1991',
+            '1992',
+            '1993',
+            '1994',
+            '1995',
+            '1996',
+            '1997',
+            '1998',
+            '1999',
+            '2000',
+            '2001',
+            '2002',
+            '2003',
+            '2004',
+            '2005',
+            '2006',
+            '2007',
+            '2008',
+            '2009',
+            '2010',
+            '2011',
+            '2012',
+            '2013',
+            '2014',
+            '2015',
+            '2016',
+            '2017',
+            '2018',
+            '2019',
+            '2020',
+            '2021',
+            '2022',
+            '2023',
+            '2024',
+          ],
+          secondaryPeriodTitle: 'End Year',
+          secondaryPeriodValue: '2025',
+          availableSecondaryPeriods: [
+            '2025',
+            '2024',
+            '2023',
+            '2022',
+            '2021',
+            '2020',
+            '2019',
+            '2018',
+            '2017',
+            '2016',
+            '2015',
+            '2014',
+            '2013',
+            '2012',
+            '2011',
+            '2010',
+            '2009',
+            '2008',
+            '2007',
+            '2006',
+            '2005',
+            '2004',
+            '2003',
+            '2002',
+            '2001',
+            '2000',
+            '1999',
+            '1998',
+            '1997',
+            '1996',
+            '1995',
+            '1994',
+            '1993',
+            '1992',
+            '1991',
+            '1990',
+            '1989',
+            '1988',
+            '1987',
+            '1986',
+          ],
+        ),
+        GmwLayerId.mangroveAge2025: const MapLayerConfig(
+          id: GmwLayerId.mangroveAge2025,
+          title: 'Mangrove Age in 2025',
+          subtitle: 'Stand age distribution',
+          enabled: false,
+          opacity: 0.80,
+        ),
+        GmwLayerId.yearsSinceLoss: const MapLayerConfig(
+          id: GmwLayerId.yearsSinceLoss,
+          title: 'Years since mangrove loss (2025)',
+          subtitle: 'Time since loss event',
+          enabled: false,
+          opacity: 0.80,
+        ),
+        GmwLayerId.deforestationAlerts: MapLayerConfig(
+          id: GmwLayerId.deforestationAlerts,
+          title: 'Deforestation Alerts',
+          subtitle: 'Disturbance detections',
+          enabled: true,
+          opacity: 1.0,
+          primaryPeriodTitle: 'Start Date',
+          primaryPeriodValue: defaultAlertMinMonth.format(),
+          availablePrimaryPeriods: defaultAlertMonths,
+          secondaryPeriodTitle: 'End Date',
+          secondaryPeriodValue: defaultAlertMaxMonth.format(),
+          availableSecondaryPeriods: defaultAlertMonths,
+        ),
+        GmwLayerId.monthlyMosaics: const MapLayerConfig(
+          id: GmwLayerId.monthlyMosaics,
+          title: 'Monthly Satellite Mosaics',
+          subtitle: 'Planet-NICFI mosaic',
+          enabled: true,
+          opacity: 0.90,
+          primaryPeriodTitle: 'Reference Month',
+          primaryPeriodValue: 'Oct 2026',
+          availablePrimaryPeriods: ['Oct 2026', 'Sep 2026', 'Jun 2026'],
+          secondaryPeriodTitle: 'Target Month',
+          secondaryPeriodValue: 'Nov 2026',
+          availableSecondaryPeriods: ['Nov 2026', 'Oct 2026', 'Aug 2026'],
+        ),
+      },
+    );
+
+    final restored = ref.read(initialAppSessionProvider);
+    if (restored == null) return defaultState;
+    return _applyRestoredSession(defaultState, restored);
+  }
+
+  MapState _applyRestoredSession(
+    MapState defaults,
+    PersistedAppSession restored,
+  ) {
+    final mergedOrder = <GmwLayerId>[
+      for (final id in restored.layerOrder)
+        if (defaults.layers.containsKey(id)) id,
+      for (final id in defaults.layerOrder)
+        if (!restored.layerOrder.contains(id)) id,
+    ];
+
+    final mergedLayers = Map<GmwLayerId, MapLayerConfig>.from(defaults.layers);
+    for (final entry in restored.layers.entries) {
+      final base = mergedLayers[entry.key];
+      if (base == null) continue;
+      final saved = entry.value;
+
+      if (entry.key == GmwLayerId.deforestationAlerts) {
+        final savedStart = MonthYear.tryParseLabel(saved.primaryPeriodValue);
+        final savedEnd = MonthYear.tryParseLabel(saved.secondaryPeriodValue);
+        var minBound = defaultAlertMinMonth;
+        var maxBound = defaultAlertMaxMonth;
+        if (savedStart != null && savedStart.compareTo(minBound) < 0) {
+          minBound = savedStart;
+        }
+        if (savedEnd != null && savedEnd.compareTo(maxBound) > 0) {
+          maxBound = savedEnd;
+        }
+        final expandedMonths = MonthYear.buildRange(
+          minBound,
+          maxBound,
+          descending: true,
+        );
+        final resolvedStart = savedStart ?? defaultAlertMinMonth;
+        var resolvedEnd = savedEnd ?? defaultAlertMaxMonth;
+        if (resolvedEnd.compareTo(resolvedStart) < 0) {
+          resolvedEnd = resolvedStart;
+        }
+        _restoredAlertDates = true;
+        mergedLayers[entry.key] = base.copyWith(
+          enabled: saved.enabled,
+          opacity: saved.opacity.clamp(0.0, 1.0),
+          primaryPeriodValue: resolvedStart.format(),
+          secondaryPeriodValue: resolvedEnd.format(),
+          availablePrimaryPeriods: expandedMonths,
+          availableSecondaryPeriods: expandedMonths,
+        );
+      } else {
+        final validPrimary =
+            saved.primaryPeriodValue != null &&
+                (base.availablePrimaryPeriods.isEmpty ||
+                    base.availablePrimaryPeriods.contains(
+                      saved.primaryPeriodValue,
+                    ))
+            ? saved.primaryPeriodValue
+            : base.primaryPeriodValue;
+        final validSecondary =
+            saved.secondaryPeriodValue != null &&
+                (base.availableSecondaryPeriods.isEmpty ||
+                    base.availableSecondaryPeriods.contains(
+                      saved.secondaryPeriodValue,
+                    ))
+            ? saved.secondaryPeriodValue
+            : base.secondaryPeriodValue;
+        mergedLayers[entry.key] = base.copyWith(
+          enabled: saved.enabled,
+          opacity: saved.opacity.clamp(0.0, 1.0),
+          primaryPeriodValue: validPrimary,
+          secondaryPeriodValue: validSecondary,
+        );
+      }
+    }
+
+    return defaults.copyWith(
+      activeAoi: restored.activeAoi,
+      basemap: restored.basemap,
+      activeSheetTab: restored.activeSheetTab,
+      layerOrder: mergedOrder,
+      layers: mergedLayers,
+      savedCamera: restored.camera,
+    );
+  }
+
+  void toggleLayer(GmwLayerId id) {
+    final current = state.layer(id);
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[id] = current.copyWith(enabled: !current.enabled);
+    state = state.copyWith(layers: updated);
+  }
+
+  void setLayerOpacity(GmwLayerId id, double opacity) {
+    final clamped = opacity.clamp(0.0, 1.0);
+    final current = state.layer(id);
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[id] = current.copyWith(opacity: clamped);
+    state = state.copyWith(layers: updated);
+  }
+
+  /// Updates Deforestation Alerts available start/end months dynamically from
+  /// the live Portolan STAC `extent.temporal.interval` metadata.
+  void syncAlertTemporalBounds({
+    required MonthYear minMonth,
+    required MonthYear maxMonth,
+  }) {
+    if (minMonth.compareTo(maxMonth) > 0) return;
+
+    final current = state.layer(GmwLayerId.deforestationAlerts);
+    final nextMonths = MonthYear.buildRange(
+      minMonth,
+      maxMonth,
+      descending: true,
+    );
+
+    final prevMonths = current.availablePrimaryPeriods;
+    final prevMin = prevMonths.isNotEmpty
+        ? MonthYear.tryParseLabel(prevMonths.last)
+        : null;
+    final prevMax = prevMonths.isNotEmpty
+        ? MonthYear.tryParseLabel(prevMonths.first)
+        : null;
+
+    var nextStart =
+        MonthYear.tryParseLabel(current.primaryPeriodValue) ?? minMonth;
+    var nextEnd =
+        MonthYear.tryParseLabel(current.secondaryPeriodValue) ?? maxMonth;
+
+    // If still on the previous full-range boundary (and not a user-restored
+    // custom selection), track the new dataset bounds.
+    if (!_restoredAlertDates) {
+      if (prevMin != null && nextStart == prevMin) {
+        nextStart = minMonth;
+      }
+      if (prevMax != null && nextEnd == prevMax) {
+        nextEnd = maxMonth;
+      }
+    }
+    _restoredAlertDates = false;
+
+    // Clamp both into [minMonth, maxMonth] and guarantee start <= end.
+    if (nextStart.compareTo(minMonth) < 0) nextStart = minMonth;
+    if (nextStart.compareTo(maxMonth) > 0) nextStart = maxMonth;
+    if (nextEnd.compareTo(minMonth) < 0) nextEnd = minMonth;
+    if (nextEnd.compareTo(maxMonth) > 0) nextEnd = maxMonth;
+    if (nextEnd.compareTo(nextStart) < 0) nextEnd = nextStart;
+
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[GmwLayerId.deforestationAlerts] = current.copyWith(
+        primaryPeriodValue: nextStart.format(),
+        secondaryPeriodValue: nextEnd.format(),
+        availablePrimaryPeriods: nextMonths,
+        availableSecondaryPeriods: nextMonths,
+      );
+    state = state.copyWith(layers: updated);
+  }
+
+  void setLayerPrimaryPeriod(GmwLayerId id, String period) {
+    final current = state.layer(id);
+    var nextSecondary = current.secondaryPeriodValue;
+
+    if (id == GmwLayerId.deforestationAlerts) {
+      final newStart = MonthYear.tryParseLabel(period);
+      final currentEnd = MonthYear.tryParseLabel(nextSecondary);
+      if (newStart != null &&
+          currentEnd != null &&
+          newStart.compareTo(currentEnd) > 0) {
+        nextSecondary = newStart.format();
+      }
+    } else if (id == GmwLayerId.mangroveChange) {
+      final newStart = int.tryParse(period);
+      final currentEnd = int.tryParse(nextSecondary ?? '');
+      if (newStart != null && currentEnd != null && newStart >= currentEnd) {
+        nextSecondary = '${(newStart + 1).clamp(1986, 2025)}';
+      }
+    }
+
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[id] = current.copyWith(
+        primaryPeriodValue: period,
+        secondaryPeriodValue: nextSecondary,
+      );
+    state = state.copyWith(layers: updated);
+  }
+
+  void setLayerSecondaryPeriod(GmwLayerId id, String period) {
+    final current = state.layer(id);
+    var validatedSecondary = period;
+
+    if (id == GmwLayerId.deforestationAlerts) {
+      final currentStart = MonthYear.tryParseLabel(current.primaryPeriodValue);
+      final newEnd = MonthYear.tryParseLabel(period);
+      if (currentStart != null &&
+          newEnd != null &&
+          newEnd.compareTo(currentStart) < 0) {
+        validatedSecondary = currentStart.format();
+      }
+    } else if (id == GmwLayerId.mangroveChange) {
+      final currentStart = int.tryParse(current.primaryPeriodValue ?? '');
+      final newEnd = int.tryParse(period);
+      if (currentStart != null && newEnd != null && newEnd <= currentStart) {
+        return;
+      }
+    }
+
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[id] = current.copyWith(secondaryPeriodValue: validatedSecondary);
+    state = state.copyWith(layers: updated);
+  }
+
+  void reorderLayer(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= state.layerOrder.length) return;
+    if (newIndex < 0 || newIndex >= state.layerOrder.length) return;
+    if (oldIndex == newIndex) return;
+
+    final nextOrder = List<GmwLayerId>.from(state.layerOrder);
+    final item = nextOrder.removeAt(oldIndex);
+    nextOrder.insert(newIndex, item);
+    state = state.copyWith(layerOrder: nextOrder);
+  }
+
+  void moveLayerUp(GmwLayerId id) {
+    final index = state.layerOrder.indexOf(id);
+    if (index <= 0) return;
+    final nextOrder = List<GmwLayerId>.from(state.layerOrder);
+    final item = nextOrder.removeAt(index);
+    nextOrder.insert(index - 1, item);
+    state = state.copyWith(layerOrder: nextOrder);
+  }
+
+  void moveLayerDown(GmwLayerId id) {
+    final index = state.layerOrder.indexOf(id);
+    if (index < 0 || index >= state.layerOrder.length - 1) return;
+    final nextOrder = List<GmwLayerId>.from(state.layerOrder);
+    final item = nextOrder.removeAt(index);
+    nextOrder.insert(index + 1, item);
+    state = state.copyWith(layerOrder: nextOrder);
+  }
+
+  void setBasemap(BasemapMode mode) {
+    if (state.basemap == mode) return;
+    state = state.copyWith(basemap: mode);
+  }
+
+  void selectAoi(AreaOfInterest aoi) {
+    state = state.copyWith(
+      activeAoi: aoi,
+      cameraRequestId: state.cameraRequestId + 1,
+      cameraTargetLon: aoi.lon,
+      cameraTargetLat: aoi.lat,
+      cameraTargetZoom: aoi.defaultZoom,
+      savedCamera: SavedMapCamera(
+        lon: aoi.lon,
+        lat: aoi.lat,
+        zoom: aoi.defaultZoom,
+        visibleBbox: GeoBbox(
+          west: aoi.west,
+          south: aoi.south,
+          east: aoi.east,
+          north: aoi.north,
+        ),
+      ),
+    );
+  }
+
+  void updateCamera(SavedMapCamera camera) {
+    if (state.savedCamera == camera) return;
+    state = state.copyWith(savedCamera: camera);
+  }
+
+  void setActiveSheetTab(MapSheetTab tab) {
+    if (state.activeSheetTab == tab) return;
+    state = state.copyWith(activeSheetTab: tab);
+  }
+
+  void setLocating(bool locating) {
+    state = state.copyWith(isLocating: locating, clearLocationMessage: true);
+  }
+
+  void setUserLocation({
+    required double lon,
+    required double lat,
+    double zoom = 12.0,
+  }) {
+    state = state.copyWith(
+      userLon: lon,
+      userLat: lat,
+      isLocating: false,
+      clearLocationMessage: true,
+      cameraRequestId: state.cameraRequestId + 1,
+      cameraTargetLon: lon,
+      cameraTargetLat: lat,
+      cameraTargetZoom: zoom,
+    );
+  }
+
+  void setLocationError(String message) {
+    state = state.copyWith(isLocating: false, locationMessage: message);
+  }
+}
+
+final mapStateProvider = NotifierProvider<MapStateNotifier, MapState>(
+  MapStateNotifier.new,
+);

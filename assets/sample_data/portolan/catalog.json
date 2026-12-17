@@ -1,0 +1,28 @@
+{
+  "type": "Catalog",
+  "id": "gmw-portolan-sample",
+  "stac_version": "1.0.0",
+  "portolan:version": "0.3.0",
+  "title": "Global Mangrove Watch — Portolan SDI (Local Fixture)",
+  "description": "Bundled Portolan SDI v0.3.0 STAC catalog fixture used until an S3 bucket catalog URL is configured.",
+  "updated": "2026-12-12T00:00:00Z",
+  "links": [
+    {
+      "rel": "self",
+      "href": "./catalog.json",
+      "type": "application/json"
+    },
+    {
+      "rel": "child",
+      "href": "./stats_collection.json",
+      "type": "application/json",
+      "title": "Pre-computed AOI Statistics"
+    },
+    {
+      "rel": "child",
+      "href": "./layers_collection.json",
+      "type": "application/json",
+      "title": "Global Mangrove Watch Map Layers"
+    }
+  ]
+}

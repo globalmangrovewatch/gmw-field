@@ -1,0 +1,91 @@
+{
+  "type": "Collection",
+  "id": "gmw-layers",
+  "stac_version": "1.0.0",
+  "portolan:version": "0.3.0",
+  "title": "Global Mangrove Watch Global PMTiles Layers",
+  "description": "Global vector and raster PMTiles visualization layers for offline bbox extraction and streaming.",
+  "license": "CC-BY-4.0",
+  "updated": "2026-12-12T00:00:00Z",
+  "extent": {
+    "spatial": { "bbox": [[-180, -40, 180, 35]] },
+    "temporal": { "interval": [["1985-01-01T00:00:00Z", "2026-12-12T00:00:00Z"]] }
+  },
+  "assets": {
+    "mangrove_extent": {
+      "href": "local://mangrove_extent_2025.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Mangrove Extent (30m)",
+      "gmw:layer_id": "mangroveExtent",
+      "gmw:tile_type": "vector",
+      "gmw:source_layer": "mangrove_extent",
+      "gmw:estimated_mb_per_aoi": 42,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "mangrove_extent_2020": {
+      "href": "local://mangrove_extent_2020_10m.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Mangrove Extent 2020 (10m)",
+      "gmw:layer_id": "mangroveExtent2020",
+      "gmw:tile_type": "vector",
+      "gmw:source_layer": "mangrove_extent_2020",
+      "gmw:estimated_mb_per_aoi": 34,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "mangrove_net_change": {
+      "href": "local://mangrove_net_change.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Mangrove Net Change",
+      "gmw:layer_id": "mangroveChange",
+      "gmw:tile_type": "vector",
+      "gmw:source_layer": "mangrove_change",
+      "gmw:estimated_mb_per_aoi": 18,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "mangrove_age_2025": {
+      "href": "local://mangrove_age_2025.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Mangrove Age in 2025",
+      "gmw:layer_id": "mangroveAge2025",
+      "gmw:tile_type": "raster",
+      "gmw:estimated_mb_per_aoi": 14,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "years_since_loss": {
+      "href": "local://years_since_loss_2025.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Years since mangrove loss (2025)",
+      "gmw:layer_id": "yearsSinceLoss",
+      "gmw:tile_type": "raster",
+      "gmw:estimated_mb_per_aoi": 12,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "deforestation_alerts": {
+      "href": "local://deforestation_alerts.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Deforestation Alerts",
+      "gmw:layer_id": "deforestationAlerts",
+      "gmw:tile_type": "vector",
+      "gmw:source_layer": "deforestation_alerts",
+      "gmw:estimated_mb_per_aoi": 6,
+      "updated": "2026-12-12T00:00:00Z"
+    },
+    "monthly_mosaics": {
+      "href": "local://planet_nicfi_2026_11.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": ["visual", "tiles"],
+      "title": "Monthly Satellite Mosaics",
+      "gmw:layer_id": "monthlyMosaics",
+      "gmw:tile_type": "raster",
+      "gmw:estimated_mb_per_aoi": 28,
+      "updated": "2026-12-12T00:00:00Z"
+    }
+  },
+  "links": []
+}

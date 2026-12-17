@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    { "type": "Feature", "properties": { "id": "alert-01", "age_bucket": ">24m" }, "geometry": { "type": "Point", "coordinates": [89.01, 22.04] } },
+    { "type": "Feature", "properties": { "id": "alert-02", "age_bucket": ">24m" }, "geometry": { "type": "Point", "coordinates": [89.19, 22.03] } },
+    { "type": "Feature", "properties": { "id": "alert-03", "age_bucket": ">24m" }, "geometry": { "type": "Point", "coordinates": [89.07, 21.88] } },
+    { "type": "Feature", "properties": { "id": "alert-04", "age_bucket": ">24m" }, "geometry": { "type": "Point", "coordinates": [89.39, 21.99] } },
+    { "type": "Feature", "properties": { "id": "alert-05", "age_bucket": "12-24" }, "geometry": { "type": "Point", "coordinates": [89.21, 21.95] } },
+    { "type": "Feature", "properties": { "id": "alert-06", "age_bucket": "12-24" }, "geometry": { "type": "Point", "coordinates": [89.10, 21.96] } },
+    { "type": "Feature", "properties": { "id": "alert-07", "age_bucket": "12-24" }, "geometry": { "type": "Point", "coordinates": [89.30, 21.88] } },
+    { "type": "Feature", "properties": { "id": "alert-08", "age_bucket": "6-12" }, "geometry": { "type": "Point", "coordinates": [89.27, 21.94] } },
+    { "type": "Feature", "properties": { "id": "alert-09", "age_bucket": "6-12" }, "geometry": { "type": "Point", "coordinates": [89.29, 21.96] } },
+    { "type": "Feature", "properties": { "id": "alert-10", "age_bucket": "6-12" }, "geometry": { "type": "Point", "coordinates": [89.18, 21.89] } },
+    { "type": "Feature", "properties": { "id": "alert-11", "age_bucket": "6-12" }, "geometry": { "type": "Point", "coordinates": [89.41, 21.92] } },
+    { "type": "Feature", "properties": { "id": "alert-12", "age_bucket": "3-6m" }, "geometry": { "type": "Point", "coordinates": [89.31, 21.95] } },
+    { "type": "Feature", "properties": { "id": "alert-13", "age_bucket": "3-6m" }, "geometry": { "type": "Point", "coordinates": [89.26, 21.92] } },
+    { "type": "Feature", "properties": { "id": "alert-14", "age_bucket": "<3m" }, "geometry": { "type": "Point", "coordinates": [89.33, 21.94] } }
+  ]
+}

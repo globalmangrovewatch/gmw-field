@@ -1,0 +1,428 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
+import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
+import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
+import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
+import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
+import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
+import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
+import 'package:maplibre/maplibre.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Tracks the current visible map viewport bounding box.
+class VisibleMapBoundsNotifier extends Notifier<GeoBbox?> {
+  @override
+  GeoBbox? build() => ref.read(initialAppSessionProvider)?.camera?.visibleBbox;
+
+  void update(GeoBbox? bbox) => state = bbox;
+}
+
+final visibleMapBoundsProvider =
+    NotifierProvider<VisibleMapBoundsNotifier, GeoBbox?>(
+      VisibleMapBoundsNotifier.new,
+    );
+
+/// Full-screen offline-first MapLibreMap widget wired to [mapStateProvider],
+/// [portolanCatalogProvider], and [localPackPmTilesProvider].
+class GmwMapCanvas extends ConsumerStatefulWidget {
+  const GmwMapCanvas({
+    super.key,
+    required this.catalog,
+    this.styleBuilder = const MapStyleBuilder(),
+  });
+
+  final LocalDataCatalog catalog;
+  final MapStyleBuilder styleBuilder;
+
+  @override
+  ConsumerState<GmwMapCanvas> createState() => _GmwMapCanvasState();
+}
+
+class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
+  MapController? _mapController;
+  StyleController? _styleController;
+
+  late String _styleJson;
+  late BasemapMode _loadedBasemap;
+  late List<GmwLayerId> _loadedOrder;
+  String? _loadedExtentPeriod;
+  String? _loadedAlertsStart;
+  String? _loadedAlertsEnd;
+  String? _loadedCatalogUrl;
+  ConnectivityStatus _loadedConnectivity = ConnectivityStatus.offline;
+  ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
+  int _lastHandledCameraRequestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialState = ref.read(mapStateProvider);
+    final portolan = ref.read(portolanCatalogProvider).asData?.value;
+    final offlineSources =
+        ref.read(localPackPmTilesProvider).asData?.value ??
+        const ResolvedOfflineSources();
+    final connectivity =
+        ref.read(connectivityStatusProvider).asData?.value ??
+        ConnectivityStatus.offline;
+
+    _loadedBasemap = initialState.basemap;
+    _loadedOrder = List<GmwLayerId>.from(initialState.layerOrder);
+    _loadedExtentPeriod = initialState
+        .layer(GmwLayerId.mangroveExtent)
+        .primaryPeriodValue;
+    _loadedAlertsStart = initialState
+        .layer(GmwLayerId.deforestationAlerts)
+        .primaryPeriodValue;
+    _loadedAlertsEnd = initialState
+        .layer(GmwLayerId.deforestationAlerts)
+        .secondaryPeriodValue;
+    _loadedCatalogUrl = portolan?.catalogUrl;
+    _loadedOfflineSources = offlineSources;
+    _loadedConnectivity = connectivity;
+    _styleJson = widget.styleBuilder.buildStyleJson(
+      widget.catalog,
+      initialState,
+      portolanCatalog: portolan,
+      offlineSources: offlineSources,
+      connectivity: connectivity,
+    );
+    if (portolan != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncCatalogTemporalBounds(portolan);
+      });
+    }
+  }
+
+  void _syncCatalogTemporalBounds(PortolanCatalog? catalog) {
+    final alertsAsset = catalog?.layers[GmwLayerId.deforestationAlerts];
+    final minMonth = MonthYear.tryParseIso(alertsAsset?.temporalStart);
+    final maxMonth = MonthYear.tryParseIso(alertsAsset?.temporalEnd);
+    if (minMonth != null && maxMonth != null) {
+      ref
+          .read(mapStateProvider.notifier)
+          .syncAlertTemporalBounds(minMonth: minMonth, maxMonth: maxMonth);
+    }
+  }
+
+  void _rebuildStyleIfNeeded({
+    required MapState mapState,
+    required PortolanCatalog? portolan,
+    required ResolvedOfflineSources offlineSources,
+    required ConnectivityStatus connectivity,
+    required bool forceReload,
+  }) {
+    final extentPeriod = mapState
+        .layer(GmwLayerId.mangroveExtent)
+        .primaryPeriodValue;
+    final alertsStart = mapState
+        .layer(GmwLayerId.deforestationAlerts)
+        .primaryPeriodValue;
+    final alertsEnd = mapState
+        .layer(GmwLayerId.deforestationAlerts)
+        .secondaryPeriodValue;
+    final needsStyleReload =
+        forceReload ||
+        mapState.basemap != _loadedBasemap ||
+        !_listEquals(mapState.layerOrder, _loadedOrder) ||
+        extentPeriod != _loadedExtentPeriod ||
+        alertsStart != _loadedAlertsStart ||
+        alertsEnd != _loadedAlertsEnd ||
+        portolan?.catalogUrl != _loadedCatalogUrl ||
+        connectivity != _loadedConnectivity ||
+        offlineSources != _loadedOfflineSources;
+
+    if (needsStyleReload) {
+      setState(() {
+        _loadedBasemap = mapState.basemap;
+        _loadedOrder = List<GmwLayerId>.from(mapState.layerOrder);
+        _loadedExtentPeriod = extentPeriod;
+        _loadedAlertsStart = alertsStart;
+        _loadedAlertsEnd = alertsEnd;
+        _loadedCatalogUrl = portolan?.catalogUrl;
+        _loadedConnectivity = connectivity;
+        _loadedOfflineSources = offlineSources;
+        _styleJson = widget.styleBuilder.buildStyleJson(
+          widget.catalog,
+          mapState,
+          portolanCatalog: portolan,
+          offlineSources: offlineSources,
+          connectivity: connectivity,
+        );
+      });
+    } else {
+      _applyLayerProperties(mapState);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initialState = ref.read(mapStateProvider);
+    final initialAoi = initialState.activeAoi;
+    final savedCamera = initialState.savedCamera;
+    final initCamera = savedCamera != null
+        ? CameraUpdate.position(
+            center: Geographic(lon: savedCamera.lon, lat: savedCamera.lat),
+            zoom: savedCamera.zoom,
+            bearing: savedCamera.bearing,
+            pitch: savedCamera.pitch,
+          )
+        : CameraUpdate.position(
+            center: Geographic(lon: initialAoi.lon, lat: initialAoi.lat),
+            zoom: initialAoi.defaultZoom,
+          );
+
+    ref.listen<MapState>(mapStateProvider, (previous, next) {
+      if (previous == null) return;
+
+      if (next.cameraRequestId != _lastHandledCameraRequestId &&
+          next.cameraTargetLon != null &&
+          next.cameraTargetLat != null) {
+        _lastHandledCameraRequestId = next.cameraRequestId;
+        unawaited(
+          _mapController?.animateCamera(
+            CameraUpdate.position(
+              center: Geographic(
+                lon: next.cameraTargetLon!,
+                lat: next.cameraTargetLat!,
+              ),
+              zoom: next.cameraTargetZoom,
+            ),
+            animation: const CameraAnimation.ease(
+              duration: Duration(milliseconds: 650),
+            ),
+          ),
+        );
+      }
+
+      _rebuildStyleIfNeeded(
+        mapState: next,
+        portolan: ref.read(portolanCatalogProvider).asData?.value,
+        offlineSources:
+            ref.read(localPackPmTilesProvider).asData?.value ??
+            const ResolvedOfflineSources(),
+        connectivity:
+            ref.read(connectivityStatusProvider).asData?.value ??
+            ConnectivityStatus.offline,
+        forceReload:
+            next.userLon != previous.userLon ||
+            next.userLat != previous.userLat,
+      );
+    });
+
+    ref.listen<AsyncValue<PortolanCatalog>>(portolanCatalogProvider, (_, next) {
+      final catalog = next.asData?.value;
+      if (catalog == null) return;
+      _syncCatalogTemporalBounds(catalog);
+      _rebuildStyleIfNeeded(
+        mapState: ref.read(mapStateProvider),
+        portolan: catalog,
+        offlineSources:
+            ref.read(localPackPmTilesProvider).asData?.value ??
+            const ResolvedOfflineSources(),
+        connectivity:
+            ref.read(connectivityStatusProvider).asData?.value ??
+            ConnectivityStatus.offline,
+        forceReload: true,
+      );
+    });
+
+    ref.listen<AsyncValue<ResolvedOfflineSources>>(localPackPmTilesProvider, (
+      _,
+      next,
+    ) {
+      final offlineSources = next.asData?.value;
+      if (offlineSources == null) return;
+      _rebuildStyleIfNeeded(
+        mapState: ref.read(mapStateProvider),
+        portolan: ref.read(portolanCatalogProvider).asData?.value,
+        offlineSources: offlineSources,
+        connectivity:
+            ref.read(connectivityStatusProvider).asData?.value ??
+            ConnectivityStatus.offline,
+        forceReload: false,
+      );
+    });
+
+    ref.listen<AsyncValue<ConnectivityStatus>>(connectivityStatusProvider, (
+      _,
+      next,
+    ) {
+      final status = next.asData?.value;
+      if (status == null) return;
+      final currentCatalog = ref.read(portolanCatalogProvider).asData?.value;
+      if (status == ConnectivityStatus.online &&
+          (currentCatalog == null || !currentCatalog.isRemote)) {
+        unawaited(ref.read(portolanCatalogProvider.notifier).refreshCatalog());
+      }
+      _rebuildStyleIfNeeded(
+        mapState: ref.read(mapStateProvider),
+        portolan: currentCatalog,
+        offlineSources:
+            ref.read(localPackPmTilesProvider).asData?.value ??
+            const ResolvedOfflineSources(),
+        connectivity: status,
+        forceReload: false,
+      );
+    });
+
+    return MapLibreMap(
+      options: MapOptions(
+        style: MapStyle.json(_styleJson),
+        initCamera: initCamera,
+        minZoom: 2,
+        maxZoom: 18,
+      ),
+      onMapCreated: (controller) {
+        _mapController = controller;
+      },
+      onStyleLoaded: (style) {
+        _styleController = style;
+        _applyLayerProperties(ref.read(mapStateProvider));
+        _captureVisibleBounds();
+      },
+      onCameraMoveEnd: (_) => _captureVisibleBounds(),
+      onError: (event) {
+        debugPrint('MapLibre error: ${event.message}');
+      },
+    );
+  }
+
+  void _captureVisibleBounds() {
+    final controller = _mapController;
+    if (controller == null) return;
+    try {
+      final bounds = controller.getVisibleBounds();
+      final bbox = GeoBbox(
+        west: bounds.west,
+        south: bounds.south,
+        east: bounds.east,
+        north: bounds.north,
+      );
+      ref.read(visibleMapBoundsProvider.notifier).update(bbox);
+
+      final cam = controller.getCamera();
+      ref
+          .read(mapStateProvider.notifier)
+          .updateCamera(
+            SavedMapCamera(
+              lon: cam.center.lon,
+              lat: cam.center.lat,
+              zoom: cam.zoom,
+              bearing: cam.bearing,
+              pitch: cam.pitch,
+              visibleBbox: bbox,
+            ),
+          );
+    } catch (_) {
+      // Ignore if map has not finished initial layout yet.
+    }
+  }
+
+  void _applyLayerProperties(MapState state) {
+    final style = _styleController;
+    if (style == null) return;
+
+    style.batch(() {
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.extentFillLayerId,
+        config: state.layer(GmwLayerId.mangroveExtent),
+        fillMultiplier: 1.0,
+      );
+      if (style.layers[MapStyleBuilder.extentOutlineLayerId]
+          case final LineStyleLayer lineLayer) {
+        final extent = state.layer(GmwLayerId.mangroveExtent);
+        lineLayer
+          ..visible = extent.enabled
+          ..opacity = Expression.literal(extent.opacity);
+      }
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.extent2020FillLayerId,
+        config: state.layer(GmwLayerId.mangroveExtent2020),
+        fillMultiplier: 1.0,
+      );
+      if (style.layers[MapStyleBuilder.extent2020OutlineLayerId]
+          case final LineStyleLayer lineLayer) {
+        final extent2020 = state.layer(GmwLayerId.mangroveExtent2020);
+        lineLayer
+          ..visible = extent2020.enabled
+          ..opacity = Expression.literal(extent2020.opacity);
+      }
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.changeFillLayerId,
+        config: state.layer(GmwLayerId.mangroveChange),
+        fillMultiplier: 1.0,
+      );
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.age2025FillLayerId,
+        config: state.layer(GmwLayerId.mangroveAge2025),
+        fillMultiplier: 1.0,
+      );
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.yearsSinceLossFillLayerId,
+        config: state.layer(GmwLayerId.yearsSinceLoss),
+        fillMultiplier: 1.0,
+      );
+
+      final alerts = state.layer(GmwLayerId.deforestationAlerts);
+      if (style.layers[MapStyleBuilder.alertsCircleLayerId]
+          case final CircleStyleLayer alertsLayer) {
+        alertsLayer
+          ..visible = alerts.enabled
+          ..opacity = Expression.literal(alerts.opacity)
+          ..strokeOpacity = Expression.literal(alerts.opacity);
+      }
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.mosaicsOverlayLayerId,
+        config: state.layer(GmwLayerId.monthlyMosaics),
+        fillMultiplier: 0.14,
+      );
+    });
+  }
+
+  void _updateLayerOpacity({
+    required StyleController style,
+    required String layerId,
+    required MapLayerConfig config,
+    required double fillMultiplier,
+  }) {
+    final layer = style.layers[layerId];
+    if (layer is FillStyleLayer) {
+      layer
+        ..visible = config.enabled
+        ..opacity = Expression.literal(fillMultiplier * config.opacity);
+    } else if (layer is RasterStyleLayer) {
+      layer
+        ..visible = config.enabled
+        ..opacity = Expression.literal(config.opacity);
+    }
+  }
+
+  bool _listEquals<T>(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// Helper kept for diagnostics/tests when inspecting encoded GeoJSON payloads.
+String encodeGeoJsonObject(Map<String, Object?> value) => jsonEncode(value);

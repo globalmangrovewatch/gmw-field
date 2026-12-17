@@ -1,0 +1,84 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "year": 2025, "class": "mangrove_extent", "sector": "west_north" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [88.98, 22.10],
+          [89.04, 22.11],
+          [89.05, 22.03],
+          [89.02, 21.95],
+          [88.97, 21.97],
+          [88.98, 22.10]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "year": 2025, "class": "mangrove_extent", "sector": "west_south" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.05, 22.01],
+          [89.12, 22.03],
+          [89.13, 21.91],
+          [89.08, 21.81],
+          [89.00, 21.83],
+          [89.02, 21.93],
+          [89.05, 22.01]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "year": 2025, "class": "mangrove_extent", "sector": "central_west" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.17, 22.09],
+          [89.23, 22.08],
+          [89.24, 21.96],
+          [89.21, 21.84],
+          [89.16, 21.86],
+          [89.16, 21.99],
+          [89.17, 22.09]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "year": 2025, "class": "mangrove_extent", "sector": "central_east" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.25, 22.07],
+          [89.32, 22.05],
+          [89.34, 21.95],
+          [89.29, 21.84],
+          [89.24, 21.86],
+          [89.27, 21.96],
+          [89.25, 22.07]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "year": 2025, "class": "mangrove_extent", "sector": "east_fringe" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.38, 22.06],
+          [89.44, 22.05],
+          [89.45, 21.93],
+          [89.40, 21.85],
+          [89.36, 21.88],
+          [89.38, 21.97],
+          [89.38, 22.06]
+        ]]
+      }
+    }
+  ]
+}

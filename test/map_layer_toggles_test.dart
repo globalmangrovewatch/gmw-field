@@ -1,0 +1,146 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/theme/gmw_theme.dart';
+import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/screens/map_screen.dart';
+import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
+import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
+import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
+
+const _emptyGeoJson = '{"type":"FeatureCollection","features":[]}';
+
+const _mockCatalog = LocalDataCatalog(
+  storageDirectoryPath: '/tmp/offline_packs',
+  pmtilesSourceLayer: 'mangrove_extent',
+  basemapGeoJson: _emptyGeoJson,
+  extentGeoJson: _emptyGeoJson,
+  changeGeoJson: _emptyGeoJson,
+  alertsGeoJson: _emptyGeoJson,
+  totalBytesOnDisk: 4096,
+);
+
+void main() {
+  Widget buildTestApp({required ProviderContainer container}) {
+    return UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: GmwTheme.light(),
+        home: MapScreen(
+          mapBuilder: (_, _) =>
+              const SizedBox.expand(key: Key('mock_map_canvas')),
+        ),
+      ),
+    );
+  }
+
+  testWidgets(
+    'displays active AOI, Offline Ready pill, and toggles Mangrove Extent, Change, and Alerts',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          localDataCatalogProvider.overrideWith((ref) async => _mockCatalog),
+          offlinePacksProvider.overrideWith(_FakeOfflinePacksNotifier.new),
+          aoiSearchResultsProvider.overrideWith((ref) async => gmwSampleAois),
+          activeAoiStatsProvider.overrideWith((ref) async => null),
+          connectivityStatusProvider.overrideWith(
+            (ref) =>
+                Stream<ConnectivityStatus>.value(ConnectivityStatus.offline),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(buildTestApp(container: container));
+      await tester.pumpAndSettle();
+
+      // Verify stub map canvas, top AOI title, and Offline pill.
+      expect(find.byKey(const Key('mock_map_canvas')), findsOneWidget);
+      expect(find.text('Bangladesh'), findsOneWidget);
+      expect(find.text('Offline'), findsAtLeastNWidgets(1));
+
+      // Expand the Layers sheet via the Layers FAB so all layer toggles are reachable.
+      await tester.tap(find.byKey(const Key('fab_layers')));
+      await tester.pumpAndSettle();
+
+      // Verify 3-way basemap selector (Satellite / Light / Dark).
+      expect(find.byKey(const Key('basemap_satellite')), findsOneWidget);
+      expect(find.byKey(const Key('basemap_light')), findsOneWidget);
+      expect(find.byKey(const Key('basemap_dark')), findsOneWidget);
+
+      // 1. Toggle Mangrove Extent (starts ON -> OFF).
+      final extentSwitchFinder = find.byKey(
+        const Key('layer_toggle_mangroveExtent'),
+      );
+      await tester.ensureVisible(extentSwitchFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(extentSwitchFinder).value, isTrue);
+      await tester.tap(extentSwitchFinder);
+      await tester.pump();
+      expect(tester.widget<Switch>(extentSwitchFinder).value, isFalse);
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.mangroveExtent)
+            .enabled,
+        isFalse,
+      );
+
+      // 2. Toggle Mangrove Change (starts OFF -> ON).
+      final changeSwitchFinder = find.byKey(
+        const Key('layer_toggle_mangroveChange'),
+      );
+      await tester.ensureVisible(changeSwitchFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(changeSwitchFinder).value, isFalse);
+      await tester.tap(changeSwitchFinder);
+      await tester.pump();
+      expect(tester.widget<Switch>(changeSwitchFinder).value, isTrue);
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.mangroveChange)
+            .enabled,
+        isTrue,
+      );
+
+      // 3. Toggle Deforestation Alerts (starts ON -> OFF).
+      final alertsSwitchFinder = find.byKey(
+        const Key('layer_toggle_deforestationAlerts'),
+      );
+      await tester.ensureVisible(alertsSwitchFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(alertsSwitchFinder).value, isTrue);
+      await tester.tap(alertsSwitchFinder);
+      await tester.pump();
+      expect(tester.widget<Switch>(alertsSwitchFinder).value, isFalse);
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.deforestationAlerts)
+            .enabled,
+        isFalse,
+      );
+
+      // 4. Switch to Offline Regions view via the Offline Regions FAB.
+      await tester.tap(find.byKey(const Key('fab_offline_regions')));
+      await tester.pumpAndSettle();
+      expect(find.text('Offline Regions'), findsOneWidget);
+      expect(find.byKey(const Key('offline_empty_state')), findsOneWidget);
+      expect(find.byKey(const Key('btn_download_country')), findsOneWidget);
+    },
+  );
+}
+
+class _FakeOfflinePacksNotifier extends OfflinePacksNotifier {
+  @override
+  Future<List<OfflinePack>> build() async => const <OfflinePack>[];
+}

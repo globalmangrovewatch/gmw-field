@@ -1,0 +1,61 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "change_type": "gain", "period": "2015-2025" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.08, 21.81],
+          [89.13, 21.83],
+          [89.12, 21.78],
+          [89.06, 21.78],
+          [89.08, 21.81]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "change_type": "gain", "period": "2015-2025" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.17, 22.09],
+          [89.21, 22.12],
+          [89.25, 22.10],
+          [89.22, 22.07],
+          [89.17, 22.09]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "change_type": "loss", "period": "2015-2025" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.28, 21.97],
+          [89.33, 21.98],
+          [89.33, 21.93],
+          [89.28, 21.93],
+          [89.28, 21.97]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "change_type": "loss", "period": "2015-2025" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [89.00, 21.95],
+          [89.04, 21.95],
+          [89.04, 21.91],
+          [89.00, 21.92],
+          [89.00, 21.95]
+        ]]
+      }
+    }
+  ]
+}

@@ -1,0 +1,638 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
+import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
+import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
+
+void main() {
+  const emptyGeoJson = '{"type":"FeatureCollection","features":[]}';
+  const builder = MapStyleBuilder();
+
+  test('builds separated basemap and overlay GeoJSON sources', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final state = container.read(mapStateProvider);
+    const catalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    final decoded = jsonDecode(
+      builder.buildStyleJson(catalog, state),
+    ) as Map<String, Object?>;
+    final sources = decoded['sources']! as Map<String, Object?>;
+
+    expect(decoded['version'], 8);
+    expect(
+      sources.keys,
+      containsAll([
+        MapStyleBuilder.basemapSourceId,
+        MapStyleBuilder.extentSourceId,
+        MapStyleBuilder.changeSourceId,
+        MapStyleBuilder.alertsSourceId,
+      ]),
+    );
+    final extentSource =
+        sources[MapStyleBuilder.extentSourceId]! as Map<String, Object?>;
+    expect(extentSource['type'], 'geojson');
+  });
+
+  test(
+    'uses pmtiles:// vector source when local .pmtiles archive is present',
+    () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      container
+          .read(mapStateProvider.notifier)
+          .toggleLayer(GmwLayerId.mangroveChange);
+      final state = container.read(mapStateProvider);
+
+      const catalog = LocalDataCatalog(
+        storageDirectoryPath: '/tmp/offline_packs',
+        pmtilesUri:
+            'pmtiles://file:///tmp/offline_packs/sundarbans_extent.pmtiles',
+        pmtilesSourceLayer: 'mangrove_extent',
+        basemapGeoJson: emptyGeoJson,
+        extentGeoJson: emptyGeoJson,
+        changeGeoJson: emptyGeoJson,
+        alertsGeoJson: emptyGeoJson,
+        totalBytesOnDisk: 2048,
+      );
+
+      final decoded = jsonDecode(
+        builder.buildStyleJson(catalog, state),
+      ) as Map<String, Object?>;
+      final sources = decoded['sources']! as Map<String, Object?>;
+      final extentSource =
+          sources[MapStyleBuilder.extentSourceId]! as Map<String, Object?>;
+
+      expect(extentSource['type'], 'vector');
+      expect(
+        extentSource['url'],
+        'pmtiles://file:///tmp/offline_packs/sundarbans_extent.pmtiles',
+      );
+
+      final layers = (decoded['layers']! as List<Object?>)
+          .cast<Map<String, Object?>>();
+      final extentFill = layers.firstWhere(
+        (layer) => layer['id'] == MapStyleBuilder.extentFillLayerId,
+      );
+      expect(extentFill['source-layer'], 'mangrove_extent');
+
+      final changeLayer = layers.firstWhere(
+        (layer) => layer['id'] == MapStyleBuilder.changeFillLayerId,
+      );
+      expect(
+        (changeLayer['layout']! as Map<String, Object?>)['visibility'],
+        'visible',
+      );
+    },
+  );
+
+  test('builds raster PMTiles source and raster layer when Portolan raster asset is online', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final state = container.read(mapStateProvider);
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+    const portolan = PortolanCatalog(
+      catalogUrl: 'https://gmw-sdi.s3.amazonaws.com/catalog.json',
+      title: 'GMW S3',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-16T00:00:00Z',
+      layers: {
+        GmwLayerId.monthlyMosaics: PortolanLayerAsset(
+          layerId: GmwLayerId.monthlyMosaics,
+          title: 'Monthly Satellite Mosaics',
+          tileType: PortolanTileType.raster,
+          pmtilesUrl:
+              'https://gmw-sdi.s3.amazonaws.com/layers/mosaics/planet.pmtiles',
+          updatedAt: '2026-12-16T00:00:00Z',
+          estimatedMbPerAoi: 28,
+        ),
+      },
+    );
+
+    final decoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        state,
+        portolanCatalog: portolan,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+
+    final sources = decoded['sources']! as Map<String, Object?>;
+    final mosaicsSource =
+        sources[MapStyleBuilder.mosaicsSourceId]! as Map<String, Object?>;
+    expect(mosaicsSource['type'], 'raster');
+    expect(
+      mosaicsSource['url'],
+      'pmtiles://https://gmw-sdi.s3.amazonaws.com/layers/mosaics/planet.pmtiles',
+    );
+
+    final layers = (decoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final mosaicsLayer = layers.firstWhere(
+      (layer) => layer['id'] == MapStyleBuilder.mosaicsOverlayLayerId,
+    );
+    expect(mosaicsLayer['type'], 'raster');
+  });
+
+  test('uses months_since_alert step expression, switches extent year, and toggles online basemap', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.mangroveExtent, '2020');
+    final state = container.read(mapStateProvider);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+    const portolan = PortolanCatalog(
+      catalogUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+      title: 'GMW S3',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-16T00:00:00Z',
+      layers: {
+        GmwLayerId.mangroveExtent: PortolanLayerAsset(
+          layerId: GmwLayerId.mangroveExtent,
+          title: 'Mangrove Extent',
+          tileType: PortolanTileType.vector,
+          pmtilesUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2025/gmw_v4112_2025_mng_ext_vec.pmtiles',
+          sourceLayer: 'gmw_v4112_2025_mng_ext_vec',
+          updatedAt: '2026-12-16T00:00:00Z',
+          estimatedMbPerAoi: 42,
+          yearlyPmtilesUrls: {
+            2020: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2020/gmw_v4112_2020_mng_ext_vec.pmtiles',
+            2025: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2025/gmw_v4112_2025_mng_ext_vec.pmtiles',
+          },
+          yearlySourceLayers: {
+            2020: 'gmw_v4112_2020_mng_ext_vec',
+            2025: 'gmw_v4112_2025_mng_ext_vec',
+          },
+        ),
+        GmwLayerId.deforestationAlerts: PortolanLayerAsset(
+          layerId: GmwLayerId.deforestationAlerts,
+          title: 'Deforestation Alerts',
+          tileType: PortolanTileType.vector,
+          pmtilesUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-disturbance-alerts/gmw_disturbance_alerts.pmtiles',
+          sourceLayer: 'gmw_disturbance_alerts',
+          updatedAt: '2026-12-16T00:00:00Z',
+          estimatedMbPerAoi: 6,
+        ),
+      },
+    );
+
+    final onlineDecoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        state,
+        portolanCatalog: portolan,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final onlineSources = onlineDecoded['sources']! as Map<String, Object?>;
+    expect(
+      onlineSources.containsKey(MapStyleBuilder.onlineBasemapSourceId),
+      isTrue,
+    );
+    final extentSource =
+        onlineSources[MapStyleBuilder.extentSourceId]! as Map<String, Object?>;
+    expect(
+      extentSource['url'],
+      'pmtiles://https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2020/gmw_v4112_2020_mng_ext_vec.pmtiles',
+    );
+
+    final onlineLayers = (onlineDecoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final extentFill = onlineLayers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.extentFillLayerId,
+    );
+    expect(extentFill['source-layer'], 'gmw_v4112_2020_mng_ext_vec');
+
+    final alertsLayer = onlineLayers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.alertsCircleLayerId,
+    );
+    expect(alertsLayer['source-layer'], 'gmw_disturbance_alerts');
+    final alertsColor =
+        (alertsLayer['paint']! as Map<String, Object?>)['circle-color']!
+            as List<Object?>;
+    expect(alertsColor[0], 'step');
+    expect(alertsColor[1], ['get', 'months_since_alert']);
+
+    // Offline must omit the online raster basemap completely.
+    final offlineDecoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        state,
+        portolanCatalog: portolan,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final offlineSources = offlineDecoded['sources']! as Map<String, Object?>;
+    expect(
+      offlineSources.containsKey(MapStyleBuilder.onlineBasemapSourceId),
+      isFalse,
+    );
+  });
+
+  test('enforces Start Date <= End Date on Deforestation Alerts, syncs STAC bounds, and filters vector alerts', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(mapStateProvider.notifier);
+    var alerts = container
+        .read(mapStateProvider)
+        .layer(GmwLayerId.deforestationAlerts);
+    expect(alerts.primaryPeriodTitle, 'Start Date');
+    expect(alerts.secondaryPeriodTitle, 'End Date');
+    expect(alerts.primaryPeriodValue, 'Jan 2020');
+    expect(alerts.secondaryPeriodValue, 'Oct 2026');
+    expect(alerts.availablePrimaryPeriods.first, 'Oct 2026');
+    expect(alerts.availablePrimaryPeriods.last, 'Jan 2020');
+
+    // Dynamically sync from live STAC temporal extent (Jan 2019 – Nov 2026).
+    notifier.syncAlertTemporalBounds(
+      minMonth: const MonthYear(2019, 1),
+      maxMonth: const MonthYear(2026, 11),
+    );
+    alerts = container
+        .read(mapStateProvider)
+        .layer(GmwLayerId.deforestationAlerts);
+    expect(alerts.primaryPeriodValue, 'Jan 2019');
+    expect(alerts.secondaryPeriodValue, 'Nov 2026');
+    expect(alerts.availablePrimaryPeriods.first, 'Nov 2026');
+    expect(alerts.availablePrimaryPeriods.last, 'Jan 2019');
+
+    // Moving Start Date past End Date automatically clamps End Date up.
+    notifier.setLayerSecondaryPeriod(
+      GmwLayerId.deforestationAlerts,
+      'Jun 2024',
+    );
+    notifier.setLayerPrimaryPeriod(GmwLayerId.deforestationAlerts, 'Jan 2026');
+    alerts = container
+        .read(mapStateProvider)
+        .layer(GmwLayerId.deforestationAlerts);
+    expect(alerts.primaryPeriodValue, 'Jan 2026');
+    expect(alerts.secondaryPeriodValue, 'Jan 2026');
+
+    // Attempting to pick an End Date before Start Date is clamped to Start Date.
+    notifier.setLayerSecondaryPeriod(
+      GmwLayerId.deforestationAlerts,
+      'Mar 2022',
+    );
+    alerts = container
+        .read(mapStateProvider)
+        .layer(GmwLayerId.deforestationAlerts);
+    expect(alerts.secondaryPeriodValue, 'Jan 2026');
+
+    // Narrowed range attaches a months_since_alert filter on vector PMTiles.
+    notifier.setLayerSecondaryPeriod(
+      GmwLayerId.deforestationAlerts,
+      'Oct 2026',
+    );
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+    const portolan = PortolanCatalog(
+      catalogUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+      title: 'GMW S3',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-16T00:00:00Z',
+      layers: {
+        GmwLayerId.deforestationAlerts: PortolanLayerAsset(
+          layerId: GmwLayerId.deforestationAlerts,
+          title: 'Deforestation Alerts',
+          tileType: PortolanTileType.vector,
+          pmtilesUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-disturbance-alerts/gmw_disturbance_alerts.pmtiles',
+          sourceLayer: 'gmw_disturbance_alerts',
+          temporalStart: '2019-01-30T23:00:00Z',
+          temporalEnd: '2026-11-30T00:00:00Z',
+          updatedAt: '2026-12-16T00:00:00Z',
+          estimatedMbPerAoi: 6,
+        ),
+      },
+    );
+
+    final narrowedStyle = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: portolan,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final narrowedAlerts = (narrowedStyle['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.alertsCircleLayerId);
+    expect(narrowedAlerts['filter'], [
+      'all',
+      [
+        '>=',
+        ['get', 'months_since_alert'],
+        1,
+      ],
+      [
+        '<=',
+        ['get', 'months_since_alert'],
+        10,
+      ],
+    ]);
+
+    // Full range omits filter.
+    notifier.setLayerPrimaryPeriod(GmwLayerId.deforestationAlerts, 'Jan 2019');
+    notifier.setLayerSecondaryPeriod(
+      GmwLayerId.deforestationAlerts,
+      'Nov 2026',
+    );
+    final fullStyle = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: portolan,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final fullAlerts = (fullStyle['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.alertsCircleLayerId);
+    expect(fullAlerts.containsKey('filter'), isFalse);
+  });
+
+  test('streams requested extent year online even when a local 2025 offline pack exists, and falls back to local pack offline', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.mangroveExtent, '1985');
+    final state = container.read(mapStateProvider);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+    const portolan = PortolanCatalog(
+      catalogUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+      title: 'GMW S3',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-16T00:00:00Z',
+      layers: {
+        GmwLayerId.mangroveExtent: PortolanLayerAsset(
+          layerId: GmwLayerId.mangroveExtent,
+          title: 'Mangrove Extent',
+          tileType: PortolanTileType.vector,
+          pmtilesUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2025/gmw_v4112_2025_mng_ext_vec.pmtiles',
+          sourceLayer: 'gmw_v4112_2025_mng_ext_vec',
+          updatedAt: '2026-12-16T00:00:00Z',
+          estimatedMbPerAoi: 42,
+          yearlyPmtilesUrls: {
+            1985: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=1985/gmw_v4112_1985_mng_ext_vec.pmtiles',
+            2025: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=2025/gmw_v4112_2025_mng_ext_vec.pmtiles',
+          },
+          yearlySourceLayers: {
+            1985: 'gmw_v4112_1985_mng_ext_vec',
+            2025: 'gmw_v4112_2025_mng_ext_vec',
+          },
+        ),
+      },
+    );
+    const localPack = {
+      GmwLayerId.mangroveExtent:
+          'pmtiles://file:///tmp/offline_packs/pack_bgd/mangroveExtent.pmtiles',
+    };
+
+    // Online: must stream 1985 from remote global S3, NOT the local 2025 pack.
+    final onlineDecoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        state,
+        portolanCatalog: portolan,
+        localPackPmTiles: localPack,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final onlineExtentSource =
+        (onlineDecoded['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.extentSourceId]!
+            as Map<String, Object?>;
+    expect(
+      onlineExtentSource['url'],
+      'pmtiles://https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112/year=1985/gmw_v4112_1985_mng_ext_vec.pmtiles',
+    );
+    final onlineExtentLayer = (onlineDecoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.extentFillLayerId);
+    expect(onlineExtentLayer['source-layer'], 'gmw_v4112_1985_mng_ext_vec');
+
+    // Offline: must use local 2025 pack with its actual 2025 source-layer.
+    final offlineDecoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        state,
+        portolanCatalog: portolan,
+        localPackPmTiles: localPack,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final offlineExtentSource =
+        (offlineDecoded['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.extentSourceId]!
+            as Map<String, Object?>;
+    expect(
+      offlineExtentSource['url'],
+      'pmtiles://file:///tmp/offline_packs/pack_bgd/mangroveExtent.pmtiles',
+    );
+    final offlineExtentLayer = (offlineDecoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.extentFillLayerId);
+    expect(offlineExtentLayer['source-layer'], 'gmw_v4112_2025_mng_ext_vec');
+  });
+
+  test('renders 100% opacity as 1.0 and 0% opacity as 0.0 for vector fill layers, and supports reorderLayer', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final notifier = container.read(mapStateProvider.notifier);
+    notifier.setLayerOpacity(GmwLayerId.mangroveExtent, 1.0);
+    notifier.setLayerOpacity(GmwLayerId.mangroveChange, 0.0);
+
+    final initialOrder = List<GmwLayerId>.from(
+      container.read(mapStateProvider).layerOrder,
+    );
+    // Drag first item (index 0) to index 2 (onReorderItem passes final target index).
+    notifier.reorderLayer(0, 2);
+    final reordered = container.read(mapStateProvider).layerOrder;
+    expect(reordered[2], initialOrder[0]);
+    expect(reordered[0], initialOrder[1]);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    final decoded = jsonDecode(
+      builder.buildStyleJson(localCatalog, container.read(mapStateProvider)),
+    ) as Map<String, Object?>;
+    final layers = (decoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+
+    final extentFill = layers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.extentFillLayerId,
+    );
+    expect((extentFill['paint']! as Map<String, Object?>)['fill-opacity'], 1.0);
+
+    final changeFill = layers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.changeFillLayerId,
+    );
+    expect((changeFill['paint']! as Map<String, Object?>)['fill-opacity'], 0.0);
+  });
+
+  test('resolves per-year local PMTiles offline and falls back cleanly for un-downloaded years', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const offlineSources = ResolvedOfflineSources(
+      extentByYear: {
+        2006: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/extent_2006.pmtiles',
+          sourceLayer: 'gmw_v4112_2006_mng_ext_vec',
+        ),
+        2025: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/extent_2025.pmtiles',
+          sourceLayer: 'gmw_v4112_2025_mng_ext_vec',
+        ),
+      },
+      layers: {
+        GmwLayerId.deforestationAlerts: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/deforestationAlerts.pmtiles',
+          sourceLayer: 'gmw_disturbance_alerts',
+        ),
+      },
+    );
+
+    // 1. Select 2006 offline -> resolves extent_2006.pmtiles & its source-layer.
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.mangroveExtent, '2006');
+    final decoded2006 = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineSources,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final src2006 =
+        (decoded2006['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.extentSourceId]!
+            as Map<String, Object?>;
+    expect(
+      src2006['url'],
+      'pmtiles://file:///tmp/offline_packs/country_BGD/extent_2006.pmtiles',
+    );
+    final fill2006 = (decoded2006['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.extentFillLayerId);
+    expect(fill2006['source-layer'], 'gmw_v4112_2006_mng_ext_vec');
+
+    // 2. Select 2025 offline -> resolves extent_2025.pmtiles & its source-layer.
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.mangroveExtent, '2025 (Latest)');
+    final decoded2025 = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineSources,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final src2025 =
+        (decoded2025['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.extentSourceId]!
+            as Map<String, Object?>;
+    expect(
+      src2025['url'],
+      'pmtiles://file:///tmp/offline_packs/country_BGD/extent_2025.pmtiles',
+    );
+    final fill2025 = (decoded2025['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.extentFillLayerId);
+    expect(fill2025['source-layer'], 'gmw_v4112_2025_mng_ext_vec');
+
+    // 3. Select un-downloaded year 1990 offline -> falls back cleanly to GeoJSON.
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.mangroveExtent, '1990');
+    final decoded1990 = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineSources,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final src1990 =
+        (decoded1990['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.extentSourceId]!
+            as Map<String, Object?>;
+    expect(src1990['type'], 'geojson');
+  });
+}

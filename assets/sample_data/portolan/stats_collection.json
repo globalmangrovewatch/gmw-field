@@ -1,0 +1,30 @@
+{
+  "type": "Collection",
+  "id": "gmw-stats",
+  "stac_version": "1.0.0",
+  "portolan:version": "0.3.0",
+  "title": "Global Mangrove Watch Pre-computed Statistics",
+  "description": "Country and protected area mangrove extent, net change, and alert summaries.",
+  "license": "CC-BY-4.0",
+  "updated": "2026-12-12T00:00:00Z",
+  "extent": {
+    "spatial": { "bbox": [[-180, -40, 180, 35]] },
+    "temporal": { "interval": [["1985-01-01T00:00:00Z", "2026-12-12T00:00:00Z"]] }
+  },
+  "assets": {
+    "stats_parquet": {
+      "href": "../gmw_stats.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": ["data"],
+      "title": "Canonical GeoParquet Statistics"
+    },
+    "stats_sqlite": {
+      "href": "../gmw_stats.sqlite",
+      "type": "application/vnd.sqlite3",
+      "roles": ["stats", "sqlite", "mobile"],
+      "title": "Mobile SQLite Statistics Companion",
+      "updated": "2026-12-12T00:00:00Z"
+    }
+  },
+  "links": []
+}
