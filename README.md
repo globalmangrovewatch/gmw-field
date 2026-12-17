@@ -12,15 +12,14 @@ Cross-platform (Android & iOS) offline-first mobile application for [Global Mang
 </div>
 
 <p align="center">
+  <img width="168" alt="Screenshot_1797509433" src="https://github.com/user-attachments/assets/13069c28-75f6-419e-aabe-1088819fc78b" />
+  &nbsp;
   <img width="168" alt="Screenshot_1797509449" src="https://github.com/user-attachments/assets/a46c1e34-94be-4645-9cd2-3c5f39f94682" />
   &nbsp;
   <img width="168" alt="Screenshot_1797513444" src="https://github.com/user-attachments/assets/425180b2-b950-4b71-8c99-76b5678d3b75" />
   &nbsp;
   <img width="168" alt="Screenshot_1797513413" src="https://github.com/user-attachments/assets/6a8f1245-e1c5-4191-832c-95c1886c002f" />
   &nbsp;
-  <img width="168" alt="Screenshot_1797509433" src="https://github.com/user-attachments/assets/13069c28-75f6-419e-aabe-1088819fc78b" />
-  &nbsp;
-  <img width="168" alt="Screenshot_1797513370" src="https://github.com/user-attachments/assets/dc39d0b1-39fa-4099-b21a-c4e956bd97d4" />
 </p>
 
 ---
