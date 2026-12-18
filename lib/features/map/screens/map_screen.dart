@@ -199,7 +199,25 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
-                // 2. Right-side thumb-zone FABs tracking above the draggable sheet
+                // 2. Always-visible North Arrow positioned between search bar and GPS button
+                Positioned(
+                  top: topPadding + 76.0,
+                  right: GmwSpacing.pageMargin,
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final bearing = ref.watch(mapBearingProvider);
+                      return NorthArrowButton(
+                        bearingDegrees: bearing,
+                        onPressed: () {
+                          ref.read(mapBearingProvider.notifier).update(0.0);
+                          ref.read(mapStateProvider.notifier).resetNorth();
+                        },
+                      );
+                    },
+                  ),
+                ),
+
+                // 3. Right-side thumb-zone FABs tracking above the draggable sheet
                 ValueListenableBuilder<double>(
                   valueListenable: _sheetExtent,
                   builder: (context, extent, child) {
@@ -208,7 +226,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ? screenHeight
                         : GmwSpacing.gutterLg;
                     final maxBottom =
-                        (screenHeight - topPadding - 88.0 - fabStackHeight)
+                        (screenHeight - topPadding - 140.0 - fabStackHeight)
                             .clamp(GmwSpacing.gutterLg, upperBound);
                     final desiredBottom =
                         (screenHeight * extent) + GmwSpacing.gutterLg;

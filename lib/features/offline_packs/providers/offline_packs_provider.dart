@@ -114,6 +114,7 @@ class OfflinePacksNotifier extends AsyncNotifier<List<OfflinePack>> {
     required AreaOfInterest country,
     required Set<int> targetYears,
     required Set<GmwLayerId> targetOtherLayers,
+    bool? includeBasemap,
     int? minZoom,
     int? maxZoom,
   }) async {
@@ -138,6 +139,7 @@ class OfflinePacksNotifier extends AsyncNotifier<List<OfflinePack>> {
         targetYears: targetYears,
         targetOtherLayers: targetOtherLayers,
         catalog: catalog,
+        includeBasemap: includeBasemap,
         minZoom: minZoom,
         maxZoom: maxZoom,
         onProgress: (p) {

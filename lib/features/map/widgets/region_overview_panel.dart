@@ -8,6 +8,7 @@ import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/widgets/period_selector.dart';
 import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
 import 'package:material_ui/material_ui.dart';
@@ -309,7 +310,7 @@ class _LayerStatCard extends ConsumerWidget {
   }
 }
 
-class _AlertsAgeCard extends StatelessWidget {
+class _AlertsAgeCard extends ConsumerWidget {
   const _AlertsAgeCard({
     required this.aoi,
     required this.config,
@@ -331,9 +332,10 @@ class _AlertsAgeCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final notifier = ref.read(mapStateProvider.notifier);
     const ageLabels = ['>24m', '12-24', '6-12', '3-6m', '<3m'];
     const ageColors = [
       GmwColors.alertYellow,
@@ -344,6 +346,14 @@ class _AlertsAgeCard extends StatelessWidget {
     ];
     final totalAlerts = stats?.totalAlerts ?? aoi.recentAlerts;
     final series = stats?.alertMonthlySeries ?? const <AlertMonthlyPoint>[];
+    final startPeriods = config.availablePrimaryPeriods;
+    final endPeriods = filterSecondaryPeriods(config);
+    final currentStart = startPeriods.contains(config.primaryPeriodValue)
+        ? config.primaryPeriodValue!
+        : (startPeriods.isNotEmpty ? startPeriods.last : '');
+    final currentEnd = endPeriods.contains(config.secondaryPeriodValue)
+        ? config.secondaryPeriodValue!
+        : (endPeriods.isNotEmpty ? endPeriods.first : '');
     final periodPrefix =
         config.primaryPeriodValue != null && config.secondaryPeriodValue != null
         ? '${config.primaryPeriodValue}–${config.secondaryPeriodValue} · '
@@ -411,6 +421,27 @@ class _AlertsAgeCard extends StatelessWidget {
               ),
             ],
           ),
+          if (startPeriods.isNotEmpty && endPeriods.isNotEmpty) ...[
+            const SizedBox(height: GmwSpacing.gutterSm),
+            GmwPeriodRangeSelector(
+              startDropdownKey: const Key('stats_alerts_start_dropdown'),
+              endDropdownKey: const Key('stats_alerts_end_dropdown'),
+              startLabel: config.primaryPeriodTitle ?? 'Start Date',
+              endLabel: config.secondaryPeriodTitle ?? 'End Date',
+              startValue: currentStart,
+              startItems: startPeriods,
+              endValue: currentEnd,
+              endItems: endPeriods,
+              onStartChanged: (next) => notifier.setLayerPrimaryPeriod(
+                GmwLayerId.deforestationAlerts,
+                next,
+              ),
+              onEndChanged: (next) => notifier.setLayerSecondaryPeriod(
+                GmwLayerId.deforestationAlerts,
+                next,
+              ),
+            ),
+          ],
           const SizedBox(height: GmwSpacing.gutterMd),
           _AlertsTimeSeriesChart(
             key: const Key('alerts_timeseries_chart'),
@@ -761,51 +792,38 @@ class _ExtentStatCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mangrove Extent (${stats?.extentYear ?? currentYearValue.split(' ').first})',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    Text(
-                      stats != null
-                          ? 'GMW v4.1.12 (30m) · ${stats!.formattedExtentDeltaVs1985}'
-                          : '30m resolution',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: stats != null
-                            ? deltaColor
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              Text(
+                'Mangrove Extent (${stats?.extentYear ?? currentYearValue.split(' ').first})',
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                stats != null
+                    ? 'GMW v4.1.12 (30m) · ${stats!.formattedExtentDeltaVs1985}'
+                    : '30m resolution',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: stats != null ? deltaColor : scheme.onSurfaceVariant,
                 ),
               ),
-              if (periods.isNotEmpty) ...[
-                const SizedBox(width: GmwSpacing.gutterSm),
-                _CompactYearDropdown(
-                  key: const Key('stats_extent_year_dropdown'),
-                  value: periods.contains(currentYearValue)
-                      ? currentYearValue
-                      : periods.first,
-                  items: periods,
-                  onChanged: (next) {
-                    if (next != null) {
-                      notifier.setLayerPrimaryPeriod(
-                        GmwLayerId.mangroveExtent,
-                        next,
-                      );
-                    }
-                  },
-                ),
-              ],
             ],
           ),
+          if (periods.isNotEmpty) ...[
+            const SizedBox(height: GmwSpacing.gutterSm),
+            GmwSinglePeriodSelector(
+              dropdownKey: const Key('stats_extent_year_dropdown'),
+              label: config.primaryPeriodTitle ?? 'Extent Year',
+              value: periods.contains(currentYearValue)
+                  ? currentYearValue
+                  : periods.first,
+              items: periods,
+              onChanged: (next) => notifier.setLayerPrimaryPeriod(
+                GmwLayerId.mangroveExtent,
+                next,
+              ),
+            ),
+          ],
           const SizedBox(height: GmwSpacing.gutterSm),
           Text(
             stats?.formattedExtent ?? aoi.extentLabel,
@@ -850,9 +868,13 @@ class _NetChangeCard extends ConsumerWidget {
     final netIsPositive = (stats?.netChangeHa ?? 0) >= 0;
 
     final startPeriods = config.availablePrimaryPeriods;
-    final endPeriods = config.availableSecondaryPeriods;
-    final currentStart = config.primaryPeriodValue ?? '2015';
-    final currentEnd = config.secondaryPeriodValue ?? '2025';
+    final endPeriods = filterSecondaryPeriods(config);
+    final currentStart = startPeriods.contains(config.primaryPeriodValue)
+        ? config.primaryPeriodValue!
+        : (startPeriods.isNotEmpty ? startPeriods.first : '2015');
+    final currentEnd = endPeriods.contains(config.secondaryPeriodValue)
+        ? config.secondaryPeriodValue!
+        : (endPeriods.isNotEmpty ? endPeriods.first : '2025');
 
     return Container(
       padding: const EdgeInsets.all(GmwSpacing.gutterLg),
@@ -896,73 +918,23 @@ class _NetChangeCard extends ConsumerWidget {
           ),
           if (startPeriods.isNotEmpty && endPeriods.isNotEmpty) ...[
             const SizedBox(height: GmwSpacing.gutterSm),
-            Row(
-              children: [
-                Text(
-                  'Period:',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: GmwSpacing.gutterSm),
-                _CompactYearDropdown(
-                  key: const Key('stats_change_start_dropdown'),
-                  value: startPeriods.contains(currentStart)
-                      ? currentStart
-                      : startPeriods.first,
-                  items: startPeriods,
-                  onChanged: (next) {
-                    if (next == null) return;
-                    final startInt = int.tryParse(next) ?? 2015;
-                    final endInt = int.tryParse(currentEnd) ?? 2025;
-                    notifier.setLayerPrimaryPeriod(
-                      GmwLayerId.mangroveChange,
-                      next,
-                    );
-                    if (startInt >= endInt) {
-                      final adjustedEnd = (startInt + 1).clamp(1986, 2025);
-                      notifier.setLayerSecondaryPeriod(
-                        GmwLayerId.mangroveChange,
-                        '$adjustedEnd',
-                      );
-                    }
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: GmwSpacing.gutterXs,
-                  ),
-                  child: Text(
-                    '→',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                _CompactYearDropdown(
-                  key: const Key('stats_change_end_dropdown'),
-                  value: endPeriods.contains(currentEnd)
-                      ? currentEnd
-                      : endPeriods.first,
-                  items: endPeriods,
-                  onChanged: (next) {
-                    if (next == null) return;
-                    final endInt = int.tryParse(next) ?? 2025;
-                    final startInt = int.tryParse(currentStart) ?? 2015;
-                    notifier.setLayerSecondaryPeriod(
-                      GmwLayerId.mangroveChange,
-                      next,
-                    );
-                    if (endInt <= startInt) {
-                      final adjustedStart = (endInt - 1).clamp(1985, 2024);
-                      notifier.setLayerPrimaryPeriod(
-                        GmwLayerId.mangroveChange,
-                        '$adjustedStart',
-                      );
-                    }
-                  },
-                ),
-              ],
+            GmwPeriodRangeSelector(
+              startDropdownKey: const Key('stats_change_start_dropdown'),
+              endDropdownKey: const Key('stats_change_end_dropdown'),
+              startLabel: config.primaryPeriodTitle ?? 'Start Year',
+              endLabel: config.secondaryPeriodTitle ?? 'End Year',
+              startValue: currentStart,
+              startItems: startPeriods,
+              endValue: currentEnd,
+              endItems: endPeriods,
+              onStartChanged: (next) => notifier.setLayerPrimaryPeriod(
+                GmwLayerId.mangroveChange,
+                next,
+              ),
+              onEndChanged: (next) => notifier.setLayerSecondaryPeriod(
+                GmwLayerId.mangroveChange,
+                next,
+              ),
             ),
           ],
           const SizedBox(height: GmwSpacing.gutterMd),
@@ -1005,51 +977,6 @@ class _NetChangeCard extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CompactYearDropdown extends StatelessWidget {
-  const _CompactYearDropdown({
-    super.key,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final String value;
-  final List<String> items;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: GmwSpacing.gutterSm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(GmwRadii.md),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isDense: true,
-          menuMaxHeight: 320,
-          style: GmwTheme.monoMd(scheme.onSurface, fontWeight: FontWeight.w600),
-          items: [
-            for (final item in items)
-              DropdownMenuItem<String>(
-                value: item,
-                child: Text(item.split(' ').first),
-              ),
-          ],
-          onChanged: onChanged,
-        ),
       ),
     );
   }

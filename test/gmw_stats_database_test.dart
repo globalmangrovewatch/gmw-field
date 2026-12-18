@@ -43,17 +43,54 @@ void main() {
     expect(db.getMetadata('dataset'), 'GMW v4.1.12 (corrected area)');
 
     final allAois = db.searchAois('');
-    expect(allAois, hasLength(7));
-    expect(allAois.map((a) => a.name).toList(), [
-      'Bangladesh',
-      'Ecuador',
-      'Guinea-Bissau',
-      'Indonesia',
-      'Mozambique',
-      'Senegal',
-      'Thailand',
-    ]);
+    expect(allAois, hasLength(129));
+    final names = allAois.map((a) => a.name).toList();
+    expect(
+      names,
+      containsAll([
+        'Australia',
+        'Bangladesh',
+        'Brazil',
+        'Ecuador',
+        'Fiji',
+        'Guinea-Bissau',
+        'Indonesia',
+        'Kuwait',
+        'Mexico',
+        'Mozambique',
+        'Nigeria',
+        'Senegal',
+        'Thailand',
+      ]),
+    );
     expect(allAois.every((a) => a.category == 'Country'), isTrue);
+
+    // Verify antimeridian country (Fiji) has sane Pacific coordinates and
+    // countries without change workbooks (Kuwait) still return extent stats cleanly.
+    final fiji = db.getAoiById('FJI')!;
+    expect(fiji.lon, greaterThan(170.0));
+    final kuwaitStats = db.getStatsForAoi(
+      aoiId: 'KWT',
+      extentYear: 2025,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2019',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(kuwaitStats, isNotNull);
+    expect(kuwaitStats!.extentAreaHa, greaterThanOrEqualTo(0.0));
+
+    final brazilStats = db.getStatsForAoi(
+      aoiId: 'BRA',
+      extentYear: 2025,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2019',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(brazilStats, isNotNull);
+    expect(brazilStats!.extentAreaHa, greaterThan(500000));
+    expect(brazilStats.totalAlerts, greaterThan(0));
 
     final senegalMatches = db.searchAois('SEN');
     expect(senegalMatches, hasLength(1));
@@ -194,7 +231,7 @@ void main() {
     addTearDown(db.close);
 
     expect(db.getMetadata('updated_at'), GmwStatsDatabase.bundledDbUpdatedAt);
-    expect(db.searchAois(''), hasLength(7));
+    expect(db.searchAois(''), hasLength(129));
   });
 
   testWidgets(
@@ -269,18 +306,28 @@ void main() {
       expect(find.text('+4,099.5 ha'), findsOneWidget);
       expect(find.text('+30,327.3 ha'), findsOneWidget);
       expect(find.text('-26,227.8 ha'), findsOneWidget);
-      expect(
-        find.byKey(const Key('stats_extent_year_dropdown')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('stats_change_start_dropdown')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('stats_change_end_dropdown')),
-        findsOneWidget,
-      );
+      for (final label in [
+        'Extent Year',
+        'Start Year',
+        'End Year',
+        'Start Date',
+        'End Date',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      for (final key in const [
+        Key('stats_extent_year_dropdown'),
+        Key('stats_change_start_dropdown'),
+        Key('stats_change_end_dropdown'),
+        Key('stats_alerts_start_dropdown'),
+        Key('stats_alerts_end_dropdown'),
+      ]) {
+        expect(find.byKey(key), findsOneWidget);
+        expect(
+          tester.getSize(find.byKey(key)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
       expect(find.byKey(const Key('alerts_timeseries_chart')), findsOneWidget);
       for (final label in ['>24m', '12-24', '6-12', '3-6m', '<3m']) {
         expect(find.text(label), findsOneWidget);

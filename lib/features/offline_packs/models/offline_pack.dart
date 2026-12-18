@@ -59,25 +59,29 @@ class LocalPmTilesSource {
   int get hashCode => Object.hash(uri, sourceLayer);
 }
 
-/// Resolved per-year Mangrove Extent and non-extent offline PMTiles sources on disk.
+/// Resolved per-year Mangrove Extent, non-extent overlays, and offline basemap
+/// PMTiles sources on disk.
 @immutable
 class ResolvedOfflineSources {
   const ResolvedOfflineSources({
     this.extentByYear = const {},
     this.layers = const {},
+    this.basemap,
   });
 
   final Map<int, LocalPmTilesSource> extentByYear;
   final Map<GmwLayerId, LocalPmTilesSource> layers;
+  final LocalPmTilesSource? basemap;
 
-  bool get isEmpty => extentByYear.isEmpty && layers.isEmpty;
+  bool get isEmpty => extentByYear.isEmpty && layers.isEmpty && basemap == null;
 
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
         (other is ResolvedOfflineSources &&
             mapEquals(other.extentByYear, extentByYear) &&
-            mapEquals(other.layers, layers));
+            mapEquals(other.layers, layers) &&
+            other.basemap == basemap);
   }
 
   @override
@@ -88,6 +92,7 @@ class ResolvedOfflineSources {
     Object.hashAllUnordered(
       layers.entries.map((e) => Object.hash(e.key, e.value)),
     ),
+    basemap,
   );
 }
 
@@ -112,6 +117,8 @@ class OfflinePack {
     this.layerFileBytes = const {},
     this.layerSourceLayers = const {},
     this.layerUpdatedAt = const {},
+    this.basemapFile,
+    this.basemapBytes = 0,
     this.bytesOnDisk = 0,
   });
 
@@ -159,13 +166,19 @@ class OfflinePack {
 
   /// Maps GMW layer ID -> STAC `updated` timestamp captured at download time.
   final Map<GmwLayerId, String> layerUpdatedAt;
+
+  /// Relative path to cached satellite basemap archive (`country_<ISO>/basemap_satellite.pmtiles`).
+  final String? basemapFile;
+  final int basemapBytes;
   final int bytesOnDisk;
+
+  bool get hasOfflineBasemap => basemapFile != null && basemapFile!.isNotEmpty;
 
   Set<GmwLayerId> get downloadedNonExtentLayers =>
       layerFiles.keys.where((id) => id != GmwLayerId.mangroveExtent).toSet();
 
   bool get hasLocalPmTiles =>
-      extentYearFiles.isNotEmpty || layerFiles.isNotEmpty;
+      extentYearFiles.isNotEmpty || layerFiles.isNotEmpty || hasOfflineBasemap;
 
   int get totalExtentBytes =>
       extentYearBytes.values.fold<int>(0, (sum, b) => sum + b);
@@ -181,6 +194,9 @@ class OfflinePack {
 
   String get collapsedSummaryLabel {
     final parts = <String>[];
+    if (hasOfflineBasemap) {
+      parts.add('Satellite Basemap');
+    }
     if (downloadedYears.isNotEmpty) {
       parts.add('Extent ($yearsRangeLabel)');
     }
@@ -231,6 +247,9 @@ class OfflinePack {
     Map<GmwLayerId, int>? layerFileBytes,
     Map<GmwLayerId, String>? layerSourceLayers,
     Map<GmwLayerId, String>? layerUpdatedAt,
+    String? basemapFile,
+    bool clearBasemap = false,
+    int? basemapBytes,
     int? bytesOnDisk,
   }) {
     return OfflinePack(
@@ -252,6 +271,8 @@ class OfflinePack {
       layerFileBytes: layerFileBytes ?? this.layerFileBytes,
       layerSourceLayers: layerSourceLayers ?? this.layerSourceLayers,
       layerUpdatedAt: layerUpdatedAt ?? this.layerUpdatedAt,
+      basemapFile: clearBasemap ? null : (basemapFile ?? this.basemapFile),
+      basemapBytes: clearBasemap ? 0 : (basemapBytes ?? this.basemapBytes),
       bytesOnDisk: bytesOnDisk ?? this.bytesOnDisk,
     );
   }
@@ -286,6 +307,8 @@ class OfflinePack {
     'layerUpdatedAt': {
       for (final e in layerUpdatedAt.entries) e.key.name: e.value,
     },
+    'basemapFile': basemapFile,
+    'basemapBytes': basemapBytes,
     'bytesOnDisk': bytesOnDisk,
   };
 
@@ -361,6 +384,8 @@ class OfflinePack {
           if (parseLayerId(entry.key) != null && entry.value is String)
             parseLayerId(entry.key)!: entry.value! as String,
       },
+      basemapFile: json['basemapFile'] as String?,
+      basemapBytes: (json['basemapBytes'] as num?)?.toInt() ?? 0,
       bytesOnDisk: (json['bytesOnDisk'] as num?)?.toInt() ?? 0,
     );
   }

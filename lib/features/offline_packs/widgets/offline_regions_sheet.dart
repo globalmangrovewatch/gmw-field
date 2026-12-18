@@ -8,6 +8,8 @@ import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
+import 'package:gmw_mobile/features/offline_packs/services/basemap_tile_downloader.dart';
+import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
@@ -160,7 +162,10 @@ class OfflineRegionsSheet extends ConsumerWidget {
       if (catalog?.layers[GmwLayerId.deforestationAlerts]?.isRemote == true)
         GmwLayerId.deforestationAlerts,
     };
+    var includeBasemap = true;
     var maxZoom = 10;
+    final filterController = TextEditingController();
+    var countryFilter = '';
 
     final nonExtentOrder = mapState.layerOrder
         .where((id) => id != GmwLayerId.mangroveExtent)
@@ -173,11 +178,40 @@ class OfflineRegionsSheet extends ConsumerWidget {
           builder: (context, setDialogState) {
             final theme = Theme.of(context);
             final scheme = theme.colorScheme;
+            final filteredCountries = countryFilter.isEmpty
+                ? countries
+                : countries
+                      .where(
+                        (c) =>
+                            c.name.toLowerCase().contains(
+                              countryFilter.toLowerCase(),
+                            ) ||
+                            c.id.toLowerCase().contains(
+                              countryFilter.toLowerCase(),
+                            ),
+                      )
+                      .toList();
+            final effectiveCountries = filteredCountries.isNotEmpty
+                ? filteredCountries
+                : countries;
+            if (!effectiveCountries.contains(selectedCountry)) {
+              selectedCountry = effectiveCountries.first;
+            }
+
             final selectedPackId = OfflinePack.packIdForCountry(
               selectedCountry.id,
             );
             final existingPack = existingById[selectedPackId];
             final alreadyDownloaded = existingPack != null;
+            final countryBbox = GeoBbox(
+              west: selectedCountry.west,
+              south: selectedCountry.south,
+              east: selectedCountry.east,
+              north: selectedCountry.north,
+            );
+            final basemapEst = BasemapTileDownloader.estimateForBbox(
+              countryBbox,
+            );
 
             return AlertDialog(
               title: const Text('Download Country'),
@@ -189,42 +223,66 @@ class OfflineRegionsSheet extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Country',
+                        'Country (${countries.length} available)',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: GmwSpacing.gutterXs),
-                      DropdownButtonFormField<AreaOfInterest>(
-                        key: const Key('dropdown_download_country'),
-                        initialValue: selectedCountry,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: GmwSpacing.gutterMd,
-                            vertical: GmwSpacing.gutterSm,
+                      if (countries.length > 10) ...[
+                        TextField(
+                          key: const Key('input_filter_download_country'),
+                          controller: filterController,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            prefixIcon: Icon(Icons.search, size: 18),
+                            hintText: 'Filter countries…',
+                            border: OutlineInputBorder(),
                           ),
+                          onChanged: (value) {
+                            setDialogState(() {
+                              countryFilter = value.trim();
+                            });
+                          },
                         ),
-                        items: [
-                          for (final c in countries)
-                            DropdownMenuItem<AreaOfInterest>(
-                              value: c,
-                              child: Text(
-                                existingById.containsKey(
-                                      OfflinePack.packIdForCountry(c.id),
-                                    )
-                                    ? '${c.name} (Downloaded)'
-                                    : c.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                        const SizedBox(height: GmwSpacing.gutterXs),
+                      ],
+                      KeyedSubtree(
+                        key: const Key('dropdown_download_country'),
+                        child: DropdownButtonFormField<AreaOfInterest>(
+                          key: ValueKey(
+                            'dropdown_download_country_${selectedCountry.id}_${effectiveCountries.length}',
+                          ),
+                          initialValue: selectedCountry,
+                          isExpanded: true,
+                          menuMaxHeight: 340,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: GmwSpacing.gutterMd,
+                              vertical: GmwSpacing.gutterSm,
                             ),
-                        ],
-                        onChanged: (next) {
-                          if (next != null) {
-                            setDialogState(() => selectedCountry = next);
-                          }
-                        },
+                          ),
+                          items: [
+                            for (final c in effectiveCountries)
+                              DropdownMenuItem<AreaOfInterest>(
+                                value: c,
+                                child: Text(
+                                  existingById.containsKey(
+                                        OfflinePack.packIdForCountry(c.id),
+                                      )
+                                      ? '${c.name} (Downloaded)'
+                                      : c.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (next) {
+                            if (next != null) {
+                              setDialogState(() => selectedCountry = next);
+                            }
+                          },
+                        ),
                       ),
                       const SizedBox(height: GmwSpacing.gutterMd),
                       if (alreadyDownloaded)
@@ -288,6 +346,35 @@ class OfflineRegionsSheet extends ConsumerWidget {
                           },
                         ),
                         const SizedBox(height: GmwSpacing.gutterMd),
+                        Text(
+                          'Offline Basemap',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: GmwSpacing.gutterXs),
+                        CheckboxListTile(
+                          key: const Key('dialog_checkbox_basemap'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: includeBasemap,
+                          title: Text(
+                            'Satellite Basemap',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          subtitle: Text(
+                            'ESRI World Imagery (z2–z${basemapEst.effectiveMaxZoom} · ~${basemapEst.estimatedMb} MB)',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                          onChanged: (checked) {
+                            setDialogState(
+                              () => includeBasemap = checked == true,
+                            );
+                          },
+                        ),
+                        const SizedBox(height: GmwSpacing.gutterSm),
                         Text(
                           'Additional Offline Layers',
                           style: theme.textTheme.labelMedium?.copyWith(
@@ -363,7 +450,9 @@ class OfflineRegionsSheet extends ConsumerWidget {
                   FilledButton(
                     key: const Key('btn_dialog_confirm_download'),
                     onPressed:
-                        selectedYears.isEmpty && selectedOtherLayers.isEmpty
+                        selectedYears.isEmpty &&
+                            selectedOtherLayers.isEmpty &&
+                            !includeBasemap
                         ? null
                         : () => Navigator.of(dialogContext).pop('download'),
                     child: const Text('Download'),
@@ -375,6 +464,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
       },
     );
 
+    filterController.dispose();
     if (!context.mounted) return;
 
     if (action == 'manage') {
@@ -391,6 +481,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
           country: selectedCountry,
           targetYears: Set<int>.from(selectedYears),
           targetOtherLayers: Set<GmwLayerId>.from(selectedOtherLayers),
+          includeBasemap: includeBasemap,
           minZoom: 2,
           maxZoom: maxZoom,
         );
@@ -687,6 +778,7 @@ class _CountryOfflineCard extends ConsumerStatefulWidget {
 class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
   late Set<int> _draftYears;
   late Set<GmwLayerId> _draftOtherLayers;
+  late bool _draftIncludeBasemap;
 
   @override
   void initState() {
@@ -695,6 +787,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
     _draftOtherLayers = Set<GmwLayerId>.from(
       widget.pack.downloadedNonExtentLayers,
     );
+    _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
   }
 
   @override
@@ -711,9 +804,12 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
     final layersChanged =
         oldLayers.length != newLayers.length ||
         !oldLayers.containsAll(newLayers);
-    if (yearsChanged || layersChanged) {
+    final basemapChanged =
+        oldWidget.pack.hasOfflineBasemap != widget.pack.hasOfflineBasemap;
+    if (yearsChanged || layersChanged || basemapChanged) {
       _draftYears = Set<int>.from(widget.pack.downloadedYears);
       _draftOtherLayers = Set<GmwLayerId>.from(newLayers);
+      _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
     }
   }
 
@@ -723,6 +819,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
       _draftOtherLayers = Set<GmwLayerId>.from(
         widget.pack.downloadedNonExtentLayers,
       );
+      _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
     });
   }
 
@@ -792,7 +889,10 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
   }
 
   Future<void> _commitUpdate() async {
-    final removesEverything = _draftYears.isEmpty && _draftOtherLayers.isEmpty;
+    final removesEverything =
+        _draftYears.isEmpty &&
+        _draftOtherLayers.isEmpty &&
+        !_draftIncludeBasemap;
     if (removesEverything) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -827,6 +927,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
           country: country,
           targetYears: Set<int>.from(_draftYears),
           targetOtherLayers: Set<GmwLayerId>.from(_draftOtherLayers),
+          includeBasemap: _draftIncludeBasemap,
           minZoom: widget.pack.minZoom,
           maxZoom: widget.pack.maxZoom,
         );
@@ -862,12 +963,17 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
 
     final committedYears = pack.downloadedYears;
     final committedOther = pack.downloadedNonExtentLayers;
+    final committedBasemap = pack.hasOfflineBasemap;
+    final addBasemap = _draftIncludeBasemap && !committedBasemap;
+    final removeBasemap = !_draftIncludeBasemap && committedBasemap;
     final addCount =
         _draftYears.difference(committedYears).length +
-        _draftOtherLayers.difference(committedOther).length;
+        _draftOtherLayers.difference(committedOther).length +
+        (addBasemap ? 1 : 0);
     final removeCount =
         committedYears.difference(_draftYears).length +
-        committedOther.difference(_draftOtherLayers).length;
+        committedOther.difference(_draftOtherLayers).length +
+        (removeBasemap ? 1 : 0);
     final hasPendingChanges = addCount > 0 || removeCount > 0;
 
     final pendingParts = <String>[
@@ -1005,7 +1111,12 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
               catalog: catalog,
               committedLayers: committedOther,
               draftLayers: _draftOtherLayers,
+              committedBasemap: committedBasemap,
+              draftBasemap: _draftIncludeBasemap,
               enabled: !downloadState.isDownloading,
+              onToggleBasemap: () {
+                setState(() => _draftIncludeBasemap = !_draftIncludeBasemap);
+              },
               onToggleLayer: (id) {
                 setState(() {
                   if (_draftOtherLayers.contains(id)) {
@@ -1094,7 +1205,10 @@ class _CountryLayersChecklist extends StatelessWidget {
     required this.catalog,
     required this.committedLayers,
     required this.draftLayers,
+    required this.committedBasemap,
+    required this.draftBasemap,
     required this.enabled,
+    required this.onToggleBasemap,
     required this.onToggleLayer,
   });
 
@@ -1104,7 +1218,10 @@ class _CountryLayersChecklist extends StatelessWidget {
   final PortolanCatalog? catalog;
   final Set<GmwLayerId> committedLayers;
   final Set<GmwLayerId> draftLayers;
+  final bool committedBasemap;
+  final bool draftBasemap;
   final bool enabled;
+  final VoidCallback onToggleBasemap;
   final ValueChanged<GmwLayerId> onToggleLayer;
 
   @override
@@ -1112,6 +1229,32 @@ class _CountryLayersChecklist extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isRemoteCatalog = catalog?.isRemote == true;
+    final basemapEst = pack.bbox != null
+        ? BasemapTileDownloader.estimateForBbox(pack.bbox!)
+        : (effectiveMaxZoom: 11, tileCount: 200, estimatedMb: 4);
+    final isBasemapQueuedAdd = !committedBasemap && draftBasemap;
+    final isBasemapQueuedRemove = committedBasemap && !draftBasemap;
+
+    final String basemapStatus;
+    final Color basemapStatusColor;
+    final String basemapTrailing;
+    if (isBasemapQueuedAdd) {
+      basemapStatus = 'Will download (z2–z${basemapEst.effectiveMaxZoom})';
+      basemapStatusColor = scheme.primary;
+      basemapTrailing = '~${basemapEst.estimatedMb} MB';
+    } else if (isBasemapQueuedRemove) {
+      basemapStatus = 'Will remove';
+      basemapStatusColor = scheme.error;
+      basemapTrailing = '-${OfflinePack.formatBytes(pack.basemapBytes)}';
+    } else if (committedBasemap) {
+      basemapStatus = 'Cached · ESRI World Imagery';
+      basemapStatusColor = GmwColors.statusOffline;
+      basemapTrailing = OfflinePack.formatBytes(pack.basemapBytes);
+    } else {
+      basemapStatus = 'Available (z2–z${basemapEst.effectiveMaxZoom})';
+      basemapStatusColor = scheme.onSurfaceVariant;
+      basemapTrailing = '~${basemapEst.estimatedMb} MB';
+    }
 
     return Container(
       padding: const EdgeInsets.all(GmwSpacing.gutterMd),
@@ -1123,6 +1266,69 @@ class _CountryLayersChecklist extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text('Offline Basemap', style: theme.textTheme.labelMedium),
+          const SizedBox(height: GmwSpacing.gutterXs),
+          InkWell(
+            onTap: enabled ? onToggleBasemap : null,
+            borderRadius: BorderRadius.circular(GmwRadii.sm),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: GmwSpacing.touchTarget,
+                  height: GmwSpacing.touchTarget,
+                  child: Checkbox(
+                    key: Key('pack_basemap_${pack.id}'),
+                    value: draftBasemap,
+                    activeColor: scheme.primary,
+                    onChanged: enabled ? (_) => onToggleBasemap() : null,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Satellite Basemap',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          decoration: isBasemapQueuedRemove
+                              ? TextDecoration.lineThrough
+                              : null,
+                          color: enabled
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        basemapStatus,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: basemapStatusColor,
+                          fontWeight:
+                              isBasemapQueuedAdd || isBasemapQueuedRemove
+                              ? FontWeight.w700
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: GmwSpacing.gutterXs),
+                Text(
+                  basemapTrailing,
+                  style: GmwTheme.monoMd(
+                    isBasemapQueuedRemove
+                        ? scheme.error
+                        : draftBasemap
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: GmwSpacing.gutterXs),
+            child: Divider(height: 1, color: scheme.outlineVariant),
+          ),
           Text('Offline Layers', style: theme.textTheme.labelMedium),
           const SizedBox(height: GmwSpacing.gutterXs),
           for (final id in layerOrder)

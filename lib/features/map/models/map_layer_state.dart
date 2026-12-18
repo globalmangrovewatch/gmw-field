@@ -99,6 +99,7 @@ class MapState {
     this.cameraTargetLon,
     this.cameraTargetLat,
     this.cameraTargetZoom,
+    this.northResetRequestId = 0,
     this.savedCamera,
   });
 
@@ -119,6 +120,10 @@ class MapState {
   final double? cameraTargetLon;
   final double? cameraTargetLat;
   final double? cameraTargetZoom;
+
+  /// Monotonically incremented whenever the user taps the North Arrow to reset
+  /// camera bearing and pitch back to North-up while keeping center & zoom.
+  final int northResetRequestId;
 
   /// Latest map camera viewport and visible bounding box for session persistence.
   final SavedMapCamera? savedCamera;
@@ -162,6 +167,7 @@ class MapState {
     double? cameraTargetLon,
     double? cameraTargetLat,
     double? cameraTargetZoom,
+    int? northResetRequestId,
     SavedMapCamera? savedCamera,
   }) {
     return MapState(
@@ -180,6 +186,7 @@ class MapState {
       cameraTargetLon: cameraTargetLon ?? this.cameraTargetLon,
       cameraTargetLat: cameraTargetLat ?? this.cameraTargetLat,
       cameraTargetZoom: cameraTargetZoom ?? this.cameraTargetZoom,
+      northResetRequestId: northResetRequestId ?? this.northResetRequestId,
       savedCamera: savedCamera ?? this.savedCamera,
     );
   }

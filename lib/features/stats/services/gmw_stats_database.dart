@@ -21,7 +21,7 @@ class GmwStatsDatabase {
        _httpClient = httpClient ?? http.Client();
 
   static const String bundledDbAsset = 'assets/sample_data/gmw_stats.sqlite';
-  static const String bundledDbUpdatedAt = '2026-12-17T02:00:00Z';
+  static const String bundledDbUpdatedAt = '2026-12-18T12:00:00Z';
   static const String _statsSubdirectory = 'stats';
   static const String _dbFileName = 'gmw_stats.sqlite';
 
@@ -146,7 +146,7 @@ class GmwStatsDatabase {
   }
 
   /// Sub-millisecond offline search across countries & protected areas.
-  List<AreaOfInterest> searchAois(String query, {int limit = 20}) {
+  List<AreaOfInterest> searchAois(String query, {int limit = 200}) {
     final db = _db;
     if (db == null) return gmwSampleAois;
 

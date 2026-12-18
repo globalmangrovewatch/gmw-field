@@ -6,7 +6,7 @@ import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
-import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/map/widgets/period_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Layers panel inside the draggable bottom sheet matching `.stitch/layers_bottom_sheet/code.html`.
@@ -291,88 +291,40 @@ class _LayerCard extends ConsumerWidget {
             Divider(height: 1, color: scheme.outlineVariant),
             const SizedBox(height: GmwSpacing.gutterSm),
             if (config.secondaryPeriodTitle == null)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    config.primaryPeriodTitle!,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  _PeriodDropdown(
-                    key: Key('layer_primary_period_${config.id.name}'),
-                    value: config.primaryPeriodValue!,
-                    items: config.availablePrimaryPeriods,
-                    onChanged: (v) =>
-                        notifier.setLayerPrimaryPeriod(config.id, v),
-                  ),
-                ],
+              GmwSinglePeriodSelector(
+                dropdownKey: Key('layer_primary_period_${config.id.name}'),
+                label: config.primaryPeriodTitle!,
+                value: config.primaryPeriodValue!,
+                items: config.availablePrimaryPeriods,
+                onChanged: (v) => notifier.setLayerPrimaryPeriod(config.id, v),
               )
             else
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          config.primaryPeriodTitle!,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: GmwSpacing.gutterXs),
-                        _PeriodDropdown(
-                          key: Key('layer_primary_period_${config.id.name}'),
-                          value: config.primaryPeriodValue!,
-                          items: config.availablePrimaryPeriods,
-                          isExpanded: true,
-                          onChanged: (v) =>
-                              notifier.setLayerPrimaryPeriod(config.id, v),
-                        ),
-                      ],
+              Builder(
+                builder: (_) {
+                  final filteredSecondary = filterSecondaryPeriods(config);
+                  final currentSecondary =
+                      filteredSecondary.contains(config.secondaryPeriodValue)
+                      ? config.secondaryPeriodValue!
+                      : filteredSecondary.first;
+                  return GmwPeriodRangeSelector(
+                    startDropdownKey: Key(
+                      'layer_primary_period_${config.id.name}',
                     ),
-                  ),
-                  const SizedBox(width: GmwSpacing.gutterSm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          config.secondaryPeriodTitle!,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: GmwSpacing.gutterXs),
-                        Builder(
-                          builder: (_) {
-                            final filteredSecondary = _filterSecondaryPeriods(
-                              config,
-                            );
-                            final currentValue =
-                                filteredSecondary.contains(
-                                  config.secondaryPeriodValue,
-                                )
-                                ? config.secondaryPeriodValue!
-                                : filteredSecondary.first;
-                            return _PeriodDropdown(
-                              key: Key(
-                                'layer_secondary_period_${config.id.name}',
-                              ),
-                              value: currentValue,
-                              items: filteredSecondary,
-                              isExpanded: true,
-                              onChanged: (v) => notifier
-                                  .setLayerSecondaryPeriod(config.id, v),
-                            );
-                          },
-                        ),
-                      ],
+                    endDropdownKey: Key(
+                      'layer_secondary_period_${config.id.name}',
                     ),
-                  ),
-                ],
+                    startLabel: config.primaryPeriodTitle!,
+                    endLabel: config.secondaryPeriodTitle!,
+                    startValue: config.primaryPeriodValue!,
+                    startItems: config.availablePrimaryPeriods,
+                    endValue: currentSecondary,
+                    endItems: filteredSecondary,
+                    onStartChanged: (v) =>
+                        notifier.setLayerPrimaryPeriod(config.id, v),
+                    onEndChanged: (v) =>
+                        notifier.setLayerSecondaryPeriod(config.id, v),
+                  );
+                },
               ),
           ],
           const SizedBox(height: GmwSpacing.gutterSm),
@@ -382,34 +334,6 @@ class _LayerCard extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  List<String> _filterSecondaryPeriods(MapLayerConfig config) {
-    final all = config.availableSecondaryPeriods;
-    if (all.isEmpty) return all;
-
-    if (config.id == GmwLayerId.deforestationAlerts) {
-      final startMonth = MonthYear.tryParseLabel(config.primaryPeriodValue);
-      if (startMonth == null) return all;
-      final filtered = [
-        for (final item in all)
-          if ((MonthYear.tryParseLabel(item)?.compareTo(startMonth) ?? 0) >= 0)
-            item,
-      ];
-      return filtered.isNotEmpty ? filtered : all;
-    }
-
-    if (config.id == GmwLayerId.mangroveChange) {
-      final startYear = int.tryParse(config.primaryPeriodValue ?? '');
-      if (startYear == null) return all;
-      final filtered = [
-        for (final item in all)
-          if ((int.tryParse(item) ?? 9999) > startYear) item,
-      ];
-      return filtered.isNotEmpty ? filtered : all;
-    }
-
-    return all;
   }
 }
 
@@ -586,50 +510,6 @@ class _LayerLegend extends StatelessWidget {
         color: color,
         borderRadius: BorderRadius.circular(GmwRadii.full),
         border: Border.all(color: borderColor),
-      ),
-    );
-  }
-}
-
-class _PeriodDropdown extends StatelessWidget {
-  const _PeriodDropdown({
-    super.key,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.isExpanded = false,
-  });
-
-  final String value;
-  final List<String> items;
-  final ValueChanged<String> onChanged;
-  final bool isExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minHeight: GmwSpacing.touchTarget),
-      padding: const EdgeInsets.symmetric(horizontal: GmwSpacing.gutterSm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(GmwRadii.md),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: isExpanded,
-          menuMaxHeight: 320,
-          style: GmwTheme.monoMd(scheme.onSurface),
-          items: [
-            for (final item in items)
-              DropdownMenuItem(value: item, child: Text(item)),
-          ],
-          onChanged: (next) {
-            if (next != null) onChanged(next);
-          },
-        ),
       ),
     );
   }

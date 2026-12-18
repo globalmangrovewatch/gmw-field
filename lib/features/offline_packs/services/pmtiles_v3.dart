@@ -252,9 +252,12 @@ int zxyToTileId(int z, int x, int y) {
   return acc + d;
 }
 
-/// Computes sorted PMTiles v3 TileIDs overlapping [bbox] for zooms [minZoom]..[maxZoom].
-List<int> bboxToTileIds(GeoBbox bbox, int minZoom, int maxZoom) {
-  final ids = <int>{};
+/// Slippy-map tile coordinate `(z, x, y)`.
+typedef TileCoord = ({int z, int x, int y});
+
+/// Enumerates unique `(z, x, y)` tile coordinates overlapping [bbox] for zooms [minZoom]..[maxZoom].
+List<TileCoord> bboxToTileCoords(GeoBbox bbox, int minZoom, int maxZoom) {
+  final coords = <TileCoord>[];
   final clampedSouth = bbox.south.clamp(-85.05112878, 85.05112878);
   final clampedNorth = bbox.north.clamp(-85.05112878, 85.05112878);
 
@@ -266,10 +269,19 @@ List<int> bboxToTileIds(GeoBbox bbox, int minZoom, int maxZoom) {
     final maxY = _latToTileY(clampedSouth, n);
     for (var x = minX; x <= maxX; x++) {
       for (var y = minY; y <= maxY; y++) {
-        ids.add(zxyToTileId(z, x, y));
+        coords.add((z: z, x: x, y: y));
       }
     }
   }
+  return coords;
+}
+
+/// Computes sorted PMTiles v3 TileIDs overlapping [bbox] for zooms [minZoom]..[maxZoom].
+List<int> bboxToTileIds(GeoBbox bbox, int minZoom, int maxZoom) {
+  final ids = <int>{
+    for (final c in bboxToTileCoords(bbox, minZoom, maxZoom))
+      zxyToTileId(c.z, c.x, c.y),
+  };
   final sorted = ids.toList()..sort();
   return sorted;
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
+import 'package:gmw_mobile/features/offline_packs/services/basemap_tile_downloader.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_extractor.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
@@ -38,19 +39,23 @@ class OfflinePackManager {
     Future<Directory> Function()? documentsDirectoryProvider,
     PmTilesExtractor? extractor,
     PmTilesWriter? writer,
+    BasemapTileDownloader? basemapDownloader,
   }) : _documentsDirectoryProvider =
            documentsDirectoryProvider ?? getApplicationDocumentsDirectory,
        _extractor = extractor ?? PmTilesExtractor(),
-       _writer = writer ?? const PmTilesWriter();
+       _writer = writer ?? const PmTilesWriter(),
+       _basemapDownloader = basemapDownloader ?? BasemapTileDownloader();
 
   static const String _packsDirName = 'offline_packs';
   static const String _manifestFileName = 'manifest.json';
+  static const String basemapFileName = 'basemap_satellite.pmtiles';
   static const int minExtentYear = 1985;
   static const int maxExtentYear = 2025;
 
   final Future<Directory> Function() _documentsDirectoryProvider;
   final PmTilesExtractor _extractor;
   final PmTilesWriter _writer;
+  final BasemapTileDownloader _basemapDownloader;
 
   Future<Directory> _ensurePacksDir() async {
     final docsDir = await _documentsDirectoryProvider();
@@ -144,7 +149,23 @@ class OfflinePackManager {
         }
       }
 
-      if (validYearFiles.isEmpty && validLayerFiles.isEmpty) {
+      String? validBasemapFile;
+      var validBasemapBytes = 0;
+      if (pack.basemapFile != null && pack.basemapFile!.isNotEmpty) {
+        final bmFile = File(p.join(packsDir.path, pack.basemapFile!));
+        if (bmFile.existsSync()) {
+          validBasemapFile = pack.basemapFile;
+          validBasemapBytes = pack.basemapBytes > 0
+              ? pack.basemapBytes
+              : bmFile.lengthSync();
+        } else {
+          manifestChanged = true;
+        }
+      }
+
+      if (validYearFiles.isEmpty &&
+          validLayerFiles.isEmpty &&
+          validBasemapFile == null) {
         manifestChanged = true;
         continue;
       }
@@ -158,7 +179,8 @@ class OfflinePackManager {
 
       final totalBytes =
           validYearBytes.values.fold<int>(0, (s, b) => s + b) +
-          validLayerBytes.values.fold<int>(0, (s, b) => s + b);
+          validLayerBytes.values.fold<int>(0, (s, b) => s + b) +
+          validBasemapBytes;
 
       seenIds.add(canonicalId);
       cleaned.add(
@@ -171,6 +193,9 @@ class OfflinePackManager {
           layerFiles: validLayerFiles,
           layerFileBytes: validLayerBytes,
           layerSourceLayers: validLayerSourceLayers,
+          basemapFile: validBasemapFile,
+          clearBasemap: validBasemapFile == null,
+          basemapBytes: validBasemapBytes,
           bytesOnDisk: totalBytes,
         ),
       );
@@ -206,6 +231,7 @@ class OfflinePackManager {
     required Set<int> targetYears,
     required Set<GmwLayerId> targetOtherLayers,
     required PortolanCatalog catalog,
+    bool? includeBasemap,
     int? minZoom,
     int? maxZoom,
     void Function(PackDownloadProgress progress)? onProgress,
@@ -229,8 +255,12 @@ class OfflinePackManager {
       for (final id in targetOtherLayers)
         if (id != GmwLayerId.mangroveExtent) id,
     };
+    final hadBasemap = existingPack?.hasOfflineBasemap ?? false;
+    final targetBasemap = includeBasemap ?? hadBasemap;
 
-    if (cleanTargetYears.isEmpty && cleanTargetOther.isEmpty) {
+    if (cleanTargetYears.isEmpty &&
+        cleanTargetOther.isEmpty &&
+        !targetBasemap) {
       if (await packDir.exists()) {
         await packDir.delete(recursive: true);
       }
@@ -250,12 +280,16 @@ class OfflinePackManager {
       ..sort();
     final layersToAdd = cleanTargetOther.difference(existingOther).toList();
     final layersToRemove = existingOther.difference(cleanTargetOther).toList();
+    final addBasemap = targetBasemap && !hadBasemap;
+    final removeBasemap = !targetBasemap && hadBasemap;
 
     final totalOps =
         (yearsToAdd.length +
                 layersToAdd.length +
                 yearsToRemove.length +
-                layersToRemove.length)
+                layersToRemove.length +
+                (addBasemap ? 1 : 0) +
+                (removeBasemap ? 1 : 0))
             .clamp(1, 9999);
 
     var completedOps = 0;
@@ -295,8 +329,31 @@ class OfflinePackManager {
     final nextUpdatedAt = Map<GmwLayerId, String>.from(
       existingPack?.layerUpdatedAt ?? const {},
     );
+    var nextBasemapFile = existingPack?.basemapFile;
+    var nextBasemapBytes = existingPack?.basemapBytes ?? 0;
 
     // 1. Delete unselected files first to free disk space.
+    if (removeBasemap) {
+      onProgress?.call(
+        PackDownloadProgress(
+          packId: packId,
+          packName: country.name,
+          currentLayerLabel: 'Removing Satellite Basemap…',
+          progress: (completedOps / totalOps).clamp(0.02, 0.99),
+          completedLayers: completedOps,
+          totalLayers: totalOps,
+        ),
+      );
+      if (nextBasemapFile != null) {
+        final bmFile = File(p.join(packsDir.path, nextBasemapFile));
+        if (await bmFile.exists()) {
+          await bmFile.delete();
+        }
+      }
+      nextBasemapFile = null;
+      nextBasemapBytes = 0;
+      completedOps++;
+    }
     for (final year in yearsToRemove) {
       onProgress?.call(
         PackDownloadProgress(
@@ -507,6 +564,44 @@ class OfflinePackManager {
       completedOps++;
     }
 
+    // 4. Download Satellite Basemap (z2–z11, stored strictly separate from overlays).
+    if (addBasemap) {
+      final outFile = File(p.join(packDir.path, basemapFileName));
+      final est = BasemapTileDownloader.estimateForBbox(bbox);
+      final label = 'Satellite Basemap (z2–z${est.effectiveMaxZoom})';
+      onProgress?.call(
+        PackDownloadProgress(
+          packId: packId,
+          packName: country.name,
+          currentLayerLabel: 'Downloading $label…',
+          progress: (completedOps / totalOps).clamp(0.02, 0.99),
+          completedLayers: completedOps,
+          totalLayers: totalOps,
+        ),
+      );
+      final result = await _basemapDownloader.downloadBbox(
+        bbox: bbox,
+        outputFile: outFile,
+        onProgress: (pTile) {
+          final overall = (completedOps + pTile.fraction) / totalOps;
+          onProgress?.call(
+            PackDownloadProgress(
+              packId: packId,
+              packName: country.name,
+              currentLayerLabel:
+                  'Downloading $label (${pTile.tilesFetched}/${pTile.totalTiles})…',
+              progress: overall.clamp(0.02, 0.99),
+              completedLayers: completedOps,
+              totalLayers: totalOps,
+            ),
+          );
+        },
+      );
+      nextBasemapFile = p.join(packId, basemapFileName);
+      nextBasemapBytes = result.bytesWritten;
+      completedOps++;
+    }
+
     onProgress?.call(
       PackDownloadProgress(
         packId: packId,
@@ -520,7 +615,8 @@ class OfflinePackManager {
 
     final totalBytes =
         nextYearBytes.values.fold<int>(0, (s, b) => s + b) +
-        nextLayerBytes.values.fold<int>(0, (s, b) => s + b);
+        nextLayerBytes.values.fold<int>(0, (s, b) => s + b) +
+        nextBasemapBytes;
     final nowLabel = _formatTodayLabel(DateTime.now());
 
     final updatedPack = OfflinePack(
@@ -540,6 +636,8 @@ class OfflinePackManager {
       layerFileBytes: nextLayerBytes,
       layerSourceLayers: nextLayerSourceLayers,
       layerUpdatedAt: nextUpdatedAt,
+      basemapFile: nextBasemapFile,
+      basemapBytes: nextBasemapBytes,
       bytesOnDisk: totalBytes,
     );
 
@@ -585,8 +683,19 @@ class OfflinePackManager {
 
     final extentByYear = <int, LocalPmTilesSource>{};
     final layers = <GmwLayerId, LocalPmTilesSource>{};
+    LocalPmTilesSource? basemap;
 
     for (final pack in orderedPacks) {
+      if (basemap == null &&
+          pack.basemapFile != null &&
+          pack.basemapFile!.isNotEmpty) {
+        final bmFile = File(p.join(packsDir.path, pack.basemapFile!));
+        if (await bmFile.exists()) {
+          basemap = LocalPmTilesSource(
+            uri: 'pmtiles://${p.toUri(bmFile.path)}',
+          );
+        }
+      }
       for (final entry in pack.extentYearFiles.entries) {
         if (extentByYear.containsKey(entry.key)) continue;
         final file = File(p.join(packsDir.path, entry.value));
@@ -610,7 +719,11 @@ class OfflinePackManager {
       }
     }
 
-    return ResolvedOfflineSources(extentByYear: extentByYear, layers: layers);
+    return ResolvedOfflineSources(
+      extentByYear: extentByYear,
+      layers: layers,
+      basemap: basemap,
+    );
   }
 
   OfflinePack _evaluateSyncStatus(OfflinePack pack, PortolanCatalog catalog) {

@@ -22,6 +22,8 @@ class MapStyleBuilder {
   static const String basemapSourceId = 'gmw_basemap';
   static const String onlineBasemapSourceId = 'gmw_online_basemap';
   static const String onlineBasemapLayerId = 'basemap-online-raster';
+  static const String offlineBasemapSourceId = 'gmw_offline_basemap';
+  static const String offlineBasemapLayerId = 'basemap-offline-raster';
   static const String extentSourceId = 'gmw_extent';
   static const String extent2020SourceId = 'gmw_extent_2020';
   static const String changeSourceId = 'gmw_change';
@@ -189,12 +191,12 @@ class MapStyleBuilder {
           17,
         ),
         BasemapMode.light => (
-          'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
-          18,
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+          16,
         ),
         BasemapMode.dark => (
-          'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-          18,
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+          16,
         ),
       };
       sources[onlineBasemapSourceId] = {
@@ -202,6 +204,12 @@ class MapStyleBuilder {
         'tiles': [tileUrl],
         'tileSize': 256,
         'maxzoom': maxZoom,
+      };
+    } else if (offlineSources.basemap != null) {
+      sources[offlineBasemapSourceId] = {
+        'type': 'raster',
+        'url': offlineSources.basemap!.uri,
+        'tileSize': 256,
       };
     }
 
@@ -250,6 +258,13 @@ class MapStyleBuilder {
           'id': onlineBasemapLayerId,
           'type': 'raster',
           'source': onlineBasemapSourceId,
+          'paint': {'raster-opacity': 1.0},
+        }
+      else if (offlineSources.basemap != null)
+        {
+          'id': offlineBasemapLayerId,
+          'type': 'raster',
+          'source': offlineBasemapSourceId,
           'paint': {'raster-opacity': 1.0},
         },
     ];

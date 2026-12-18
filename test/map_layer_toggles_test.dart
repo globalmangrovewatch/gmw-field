@@ -62,10 +62,26 @@ void main() {
       await tester.pumpWidget(buildTestApp(container: container));
       await tester.pumpAndSettle();
 
-      // Verify stub map canvas, top AOI title, and Offline pill.
+      // Verify stub map canvas, top AOI title, Offline pill, and always-visible North Arrow.
       expect(find.byKey(const Key('mock_map_canvas')), findsOneWidget);
       expect(find.text('Bangladesh'), findsOneWidget);
       expect(find.text('Offline'), findsAtLeastNWidgets(1));
+      expect(find.byKey(const Key('fab_north_arrow')), findsOneWidget);
+
+      // Simulate rotated map bearing and verify tapping North Arrow resets to North-up.
+      container.read(mapBearingProvider.notifier).update(45.0);
+      await tester.pump();
+      expect(container.read(mapBearingProvider), 45.0);
+      final beforeResetId = container
+          .read(mapStateProvider)
+          .northResetRequestId;
+      await tester.tap(find.byKey(const Key('fab_north_arrow')));
+      await tester.pump();
+      expect(container.read(mapBearingProvider), 0.0);
+      expect(
+        container.read(mapStateProvider).northResetRequestId,
+        beforeResetId + 1,
+      );
 
       // Expand the Layers sheet via the Layers FAB so all layer toggles are reachable.
       await tester.tap(find.byKey(const Key('fab_layers')));

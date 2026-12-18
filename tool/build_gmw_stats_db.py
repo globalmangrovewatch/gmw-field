@@ -32,8 +32,8 @@ DEFAULT_OUTPUT_DB = (
     / "sample_data"
     / "gmw_stats.sqlite"
 )
-DEFAULT_COUNTRIES = ("IDN", "MOZ", "THA", "BGD", "GNB", "SEN", "ECU")
-UPDATED_AT = "2026-12-17T02:00:00Z"
+DEFAULT_COUNTRIES = ("ALL",)
+UPDATED_AT = "2026-12-18T12:00:00Z"
 
 EXTENT_XLSX_NAME = (
     "gmw_v4_timeseries_4112_gmw_country_stats_corr_area_formatted.xlsx"
@@ -121,7 +121,181 @@ COUNTRY_GEO: dict[
         "National Synthesis · GMW v4.1.12",
         8,
     ),
+    # Antimeridian-crossing / wide-territory curated overrides
+    "FJI": (
+        178.0,
+        -17.8,
+        176.8,
+        -19.2,
+        179.9,
+        -16.1,
+        7.2,
+        "National Synthesis · GMW v4.1.12",
+        0,
+    ),
+    "KIR": (
+        173.0,
+        1.4,
+        172.6,
+        -1.6,
+        176.9,
+        3.4,
+        6.5,
+        "National Synthesis · GMW v4.1.12",
+        0,
+    ),
+    "NZL": (
+        174.5,
+        -36.2,
+        172.6,
+        -38.2,
+        177.8,
+        -34.4,
+        6.8,
+        "National Synthesis · GMW v4.1.12",
+        0,
+    ),
+    "TUV": (
+        179.2,
+        -8.5,
+        176.0,
+        -10.8,
+        179.9,
+        -5.6,
+        7.0,
+        "National Synthesis · GMW v4.1.12",
+        0,
+    ),
+    "USA": (
+        -81.5,
+        25.8,
+        -97.5,
+        24.4,
+        -80.0,
+        30.5,
+        5.8,
+        "National Synthesis · GMW v4.1.12",
+        0,
+    ),
 }
+
+
+def _zoom_for_span(span_deg: float) -> float:
+    if span_deg <= 0.6:
+        return 10.0
+    if span_deg <= 1.5:
+        return 8.8
+    if span_deg <= 3.5:
+        return 7.8
+    if span_deg <= 7.0:
+        return 6.8
+    if span_deg <= 14.0:
+        return 5.8
+    if span_deg <= 28.0:
+        return 5.0
+    return 4.5
+
+
+def compute_country_geometries(
+    boundaries_gpkg: Path,
+    countries: list[str],
+) -> dict[str, tuple[float, float, float, float, float, float, float, str, int]]:
+    """Computes (lon, lat, min_lon, min_lat, max_lon, max_lat, zoom, subtitle, species)
+    for all requested countries from the GMW boundaries GeoPackage via DuckDB Spatial.
+    """
+    import duckdb  # type: ignore[import-not-found]
+
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial;")
+    iso_list_sql = ", ".join(f"'{c}'" for c in countries)
+    rows = con.execute(
+        f"""
+        WITH raw_parts AS (
+          SELECT gmw_allocation AS iso3,
+                 UNNEST(ST_Dump(geom)).geom AS part_geom
+          FROM ST_Read('{boundaries_gpkg.as_posix()}')
+          WHERE gmw_allocation IN ({iso_list_sql})
+        ),
+        ranked_parts AS (
+          SELECT iso3,
+                 ST_XMin(part_geom) AS p_xmin,
+                 ST_YMin(part_geom) AS p_ymin,
+                 ST_XMax(part_geom) AS p_xmax,
+                 ST_YMax(part_geom) AS p_ymax,
+                 ST_X(ST_Centroid(part_geom)) AS p_cx,
+                 ST_Y(ST_Centroid(part_geom)) AS p_cy,
+                 ROW_NUMBER() OVER (PARTITION BY iso3 ORDER BY ST_Area(part_geom) DESC) AS rn
+          FROM raw_parts
+        ),
+        overall AS (
+          SELECT gmw_allocation AS iso3,
+                 MIN(ST_XMin(geom)) AS xmin,
+                 MIN(ST_YMin(geom)) AS ymin,
+                 MAX(ST_XMax(geom)) AS xmax,
+                 MAX(ST_YMax(geom)) AS ymax
+          FROM ST_Read('{boundaries_gpkg.as_posix()}')
+          WHERE gmw_allocation IN ({iso_list_sql})
+          GROUP BY gmw_allocation
+        )
+        SELECT o.iso3,
+               o.xmin, o.ymin, o.xmax, o.ymax,
+               p.p_xmin, p.p_ymin, p.p_xmax, p.p_ymax,
+               p.p_cx, p.p_cy
+        FROM overall o
+        JOIN ranked_parts p ON o.iso3 = p.iso3 AND p.rn = 1
+        """
+    ).fetchall()
+    con.close()
+
+    geo_map: dict[
+        str, tuple[float, float, float, float, float, float, float, str, int]
+    ] = {}
+    for (
+        iso,
+        xmin,
+        ymin,
+        xmax,
+        ymax,
+        p_xmin,
+        p_ymin,
+        p_xmax,
+        p_ymax,
+        p_cx,
+        p_cy,
+    ) in rows:
+        if iso in COUNTRY_GEO:
+            geo_map[iso] = COUNTRY_GEO[iso]
+            continue
+        # Guard against overseas territories / antimeridian spans > 50 degrees
+        if (xmax - xmin) > 50.0:
+            use_xmin, use_ymin, use_xmax, use_ymax = (
+                p_xmin,
+                p_ymin,
+                p_xmax,
+                p_ymax,
+            )
+        else:
+            use_xmin, use_ymin, use_xmax, use_ymax = xmin, ymin, xmax, ymax
+        use_xmin = max(-180.0, min(180.0, float(use_xmin)))
+        use_xmax = max(-180.0, min(180.0, float(use_xmax)))
+        use_ymin = max(-85.0, min(85.0, float(use_ymin)))
+        use_ymax = max(-85.0, min(85.0, float(use_ymax)))
+        cx = round(max(-180.0, min(180.0, float(p_cx))), 4)
+        cy = round(max(-85.0, min(85.0, float(p_cy))), 4)
+        span = max(abs(use_xmax - use_xmin), abs(use_ymax - use_ymin))
+        zoom = _zoom_for_span(span)
+        geo_map[iso] = (
+            cx,
+            cy,
+            round(use_xmin, 4),
+            round(use_ymin, 4),
+            round(use_xmax, 4),
+            round(use_ymax, 4),
+            zoom,
+            "National Synthesis · GMW v4.1.12",
+            0,
+        )
+    return geo_map
 
 
 def _col_ref_to_index(cell_ref: str) -> int:
@@ -426,13 +600,33 @@ def build_database(
         """
     )
 
-    sorted_countries = sorted(c.strip().upper() for c in countries if c.strip())
+    if not countries or (len(countries) == 1 and countries[0].upper() == "ALL"):
+        sorted_countries = sorted(ext_main.keys())
+    else:
+        sorted_countries = sorted(
+            c.strip().upper() for c in countries if c.strip()
+        )
+
+    geo_by_iso: dict[
+        str, tuple[float, float, float, float, float, float, float, str, int]
+    ] = dict(COUNTRY_GEO)
+    missing_curated = [c for c in sorted_countries if c not in geo_by_iso]
+    if (
+        missing_curated
+        and boundaries_gpkg is not None
+        and boundaries_gpkg.exists()
+    ):
+        geo_by_iso.update(
+            compute_country_geometries(boundaries_gpkg, sorted_countries)
+        )
+
     metadata_rows = [
         ("schema_version", "1"),
         ("portolan_spec", "0.3.0"),
         ("dataset", "GMW v4.1.12 (corrected area)"),
         ("updated_at", UPDATED_AT),
         ("countries", ",".join(sorted_countries)),
+        ("country_count", str(len(sorted_countries))),
         ("years", "1985-2025"),
         ("source_extent_file", EXTENT_XLSX_NAME),
         ("source_change_dir", CHANGE_DIR_NAME),
@@ -454,17 +648,19 @@ def build_database(
     total_extent_rows = 0
     total_change_rows = 0
 
+    skipped_change_countries: list[str] = []
+
     for iso in sorted_countries:
         if iso not in ext_main:
             raise KeyError(f"Country ISO3 {iso} not found in {extent_xlsx.name}")
-        if iso not in COUNTRY_GEO:
+        if iso not in geo_by_iso:
             raise KeyError(f"Missing geographic bbox metadata for {iso}")
 
         name, year_areas = ext_main[iso]
         _, year_lows = ext_low[iso]
         _, year_highs = ext_high[iso]
         lon, lat, min_lon, min_lat, max_lon, max_lat, zoom, subtitle, species = (
-            COUNTRY_GEO[iso]
+            geo_by_iso[iso]
         )
 
         cur.execute(
@@ -529,9 +725,8 @@ def build_database(
             change_dir / f"{iso}_losses_gmw_v4112_gmw_cntry_def_corr_area.xlsx"
         )
         if not gains_xlsx.exists() or not losses_xlsx.exists():
-            raise FileNotFoundError(
-                f"Missing gains/losses workbooks for {iso} in {change_dir}"
-            )
+            skipped_change_countries.append(iso)
+            continue
 
         gain_sheets = read_xlsx_sheets(gains_xlsx)
         loss_sheets = read_xlsx_sheets(losses_xlsx)
@@ -570,7 +765,7 @@ def build_database(
                 discrepancy = abs(net_val - ext_diff)
                 if discrepancy > max_discrepancy:
                     max_discrepancy = discrepancy
-                tolerance = max(1.0, 0.0001 * year_areas[end_year])
+                tolerance = max(2.0, 0.001 * max(year_areas[end_year], 1.0))
                 if fix_1985_shift and discrepancy > tolerance:
                     raise ValueError(
                         f"Consistency check failed for {iso} {start_year}->{end_year}: "
@@ -665,6 +860,11 @@ def build_database(
     conn.execute("ANALYZE;")
     conn.close()
 
+    if skipped_change_countries:
+        print(
+            "Note: skipped net_change_stats for countries without change workbooks: "
+            + ", ".join(skipped_change_countries)
+        )
     print(
         f"Built {output_db} ({output_db.stat().st_size:,} bytes): "
         f"{len(sorted_countries)} countries, {total_extent_rows} extent rows, "

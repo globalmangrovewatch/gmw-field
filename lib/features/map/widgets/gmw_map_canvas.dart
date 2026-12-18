@@ -59,6 +59,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   ConnectivityStatus _loadedConnectivity = ConnectivityStatus.offline;
   ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
   int _lastHandledCameraRequestId = 0;
+  int _lastHandledNorthResetRequestId = 0;
 
   @override
   void initState() {
@@ -201,6 +202,19 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         );
       }
 
+      if (next.northResetRequestId != _lastHandledNorthResetRequestId) {
+        _lastHandledNorthResetRequestId = next.northResetRequestId;
+        ref.read(mapBearingProvider.notifier).update(0.0);
+        unawaited(
+          _mapController?.animateCamera(
+            const CameraUpdate.position(bearing: 0.0, pitch: 0.0),
+            animation: const CameraAnimation.ease(
+              duration: Duration(milliseconds: 450),
+            ),
+          ),
+        );
+      }
+
       _rebuildStyleIfNeeded(
         mapState: next,
         portolan: ref.read(portolanCatalogProvider).asData?.value,
@@ -287,7 +301,12 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _applyLayerProperties(ref.read(mapStateProvider));
         _captureVisibleBounds();
       },
-      onCameraMoveEnd: (_) => _captureVisibleBounds(),
+      onCameraMove: (event) =>
+          ref.read(mapBearingProvider.notifier).update(event.camera.bearing),
+      onCameraMoveEnd: (event) {
+        ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
+        _captureVisibleBounds();
+      },
       onError: (event) {
         debugPrint('MapLibre error: ${event.message}');
       },

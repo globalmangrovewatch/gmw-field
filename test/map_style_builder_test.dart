@@ -635,4 +635,74 @@ void main() {
             as Map<String, Object?>;
     expect(src1990['type'], 'geojson');
   });
+
+  test('renders offline cached satellite basemap beneath overlays when offline, and uses ESRI Gray online basemaps', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const offlineSources = ResolvedOfflineSources(
+      basemap: LocalPmTilesSource(
+        uri: 'pmtiles://file:///tmp/offline_packs/country_GNB/basemap_satellite.pmtiles',
+      ),
+    );
+
+    // Offline with cached basemap -> includes offline raster basemap beneath overlays.
+    final offlineDecoded = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineSources,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final offlineMapSources =
+        offlineDecoded['sources']! as Map<String, Object?>;
+    expect(
+      offlineMapSources.containsKey(MapStyleBuilder.offlineBasemapSourceId),
+      isTrue,
+    );
+    expect(
+      offlineMapSources.containsKey(MapStyleBuilder.onlineBasemapSourceId),
+      isFalse,
+    );
+    final offlineLayers = (offlineDecoded['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final basemapIdx = offlineLayers.indexWhere(
+      (l) => l['id'] == MapStyleBuilder.offlineBasemapLayerId,
+    );
+    final extentIdx = offlineLayers.indexWhere(
+      (l) => l['id'] == MapStyleBuilder.extentFillLayerId,
+    );
+    expect(basemapIdx, greaterThanOrEqualTo(0));
+    expect(basemapIdx, lessThan(extentIdx));
+
+    // Online Light basemap -> uses non-watermarked ESRI Light Gray Canvas.
+    container.read(mapStateProvider.notifier).setBasemap(BasemapMode.light);
+    final onlineLight = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineSources,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final lightSrc =
+        (onlineLight['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.onlineBasemapSourceId]!
+            as Map<String, Object?>;
+    expect(
+      (lightSrc['tiles']! as List<Object?>).first,
+      contains('World_Light_Gray_Base'),
+    );
+  });
 }

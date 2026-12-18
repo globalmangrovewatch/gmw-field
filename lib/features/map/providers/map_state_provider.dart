@@ -11,6 +11,22 @@ final mapSessionStorageProvider = Provider<MapSessionStorage?>((ref) => null);
 /// Previously persisted session loaded before `runApp()` in `main.dart`.
 final initialAppSessionProvider = Provider<PersistedAppSession?>((ref) => null);
 
+/// High-frequency live map bearing in degrees (clockwise from North) so the
+/// North Arrow rotates smoothly without rebuilding all of [mapStateProvider].
+class MapBearingNotifier extends Notifier<double> {
+  @override
+  double build() => ref.read(initialAppSessionProvider)?.camera?.bearing ?? 0.0;
+
+  void update(double bearing) {
+    if ((state - bearing).abs() < 0.05) return;
+    state = bearing;
+  }
+}
+
+final mapBearingProvider = NotifierProvider<MapBearingNotifier, double>(
+  MapBearingNotifier.new,
+);
+
 class MapStateNotifier extends Notifier<MapState> {
   static const MonthYear defaultAlertMinMonth = MonthYear(2020, 1);
   static const MonthYear defaultAlertMaxMonth = MonthYear(2026, 10);
@@ -506,6 +522,25 @@ class MapStateNotifier extends Notifier<MapState> {
   void updateCamera(SavedMapCamera camera) {
     if (state.savedCamera == camera) return;
     state = state.copyWith(savedCamera: camera);
+  }
+
+  /// Requests a smooth animation back to North-up (`bearing: 0, pitch: 0`)
+  /// while keeping the user's current map center and zoom.
+  void resetNorth() {
+    final currentCam = state.savedCamera;
+    state = state.copyWith(
+      northResetRequestId: state.northResetRequestId + 1,
+      savedCamera: currentCam != null
+          ? SavedMapCamera(
+              lon: currentCam.lon,
+              lat: currentCam.lat,
+              zoom: currentCam.zoom,
+              bearing: 0.0,
+              pitch: 0.0,
+              visibleBbox: currentCam.visibleBbox,
+            )
+          : null,
+    );
   }
 
   void setActiveSheetTab(MapSheetTab tab) {

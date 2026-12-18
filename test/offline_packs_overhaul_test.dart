@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,11 +10,15 @@ import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
+import 'package:gmw_mobile/features/offline_packs/services/basemap_tile_downloader.dart';
 import 'package:gmw_mobile/features/offline_packs/services/offline_pack_manager.dart';
+import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 import 'package:gmw_mobile/features/offline_packs/widgets/offline_regions_sheet.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -390,6 +395,78 @@ void main() {
       expect(find.text('Manage Bangladesh'), findsOneWidget);
     },
   );
+
+  test('downloads, resolves, and deletes offline Satellite Basemap PMTiles archive', () async {
+    final fakeJpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+    var requestedTiles = 0;
+    final mockHttp = MockClient((request) async {
+      requestedTiles++;
+      return http.Response.bytes(
+        fakeJpeg,
+        200,
+        headers: const {'content-type': 'image/jpeg'},
+      );
+    });
+
+    final tempDir = await Directory.systemTemp.createTemp('gmw_basemap_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final downloader = BasemapTileDownloader(
+      httpClient: mockHttp,
+      tileUrlBuilder: (z, x, y) => 'https://tiles.example.test/$z/$y/$x.jpg',
+    );
+    final manager = OfflinePackManager(
+      documentsDirectoryProvider: () async => tempDir,
+      basemapDownloader: downloader,
+    );
+
+    final created = await manager.updateCountryPack(
+      country: _bangladesh,
+      targetYears: const {2025},
+      targetOtherLayers: const {},
+      includeBasemap: true,
+      catalog: _localFixtureCatalog,
+    );
+    expect(requestedTiles, greaterThan(100));
+    expect(created, isNotNull);
+    expect(created!.hasOfflineBasemap, isTrue);
+    expect(created.basemapBytes, greaterThan(0));
+
+    final bmFile = File(
+      p.join(
+        tempDir.path,
+        'offline_packs',
+        'country_BGD',
+        OfflinePackManager.basemapFileName,
+      ),
+    );
+    expect(await bmFile.exists(), isTrue);
+    final header = PmTilesHeader.decode(await bmFile.readAsBytes());
+    expect(header.tileType, PmTilesTileType.jpeg);
+    expect(header.maxZoom, 11);
+
+    final resolved = await manager.resolveLocalSources([
+      created,
+    ], preferredAoiId: 'BGD');
+    expect(resolved.basemap, isNotNull);
+    expect(resolved.basemap!.uri, startsWith('pmtiles://file://'));
+
+    final trimmed = await manager.updateCountryPack(
+      country: _bangladesh,
+      targetYears: const {2025},
+      targetOtherLayers: const {},
+      includeBasemap: false,
+      catalog: _localFixtureCatalog,
+    );
+    expect(trimmed, isNotNull);
+    expect(trimmed!.hasOfflineBasemap, isFalse);
+    expect(await bmFile.exists(), isFalse);
+    expect(trimmed.bytesOnDisk, lessThan(created.bytesOnDisk));
+  });
 }
 
 class _InMemoryOfflinePacksNotifier extends OfflinePacksNotifier {
@@ -406,6 +483,7 @@ class _InMemoryOfflinePacksNotifier extends OfflinePacksNotifier {
     required AreaOfInterest country,
     required Set<int> targetYears,
     required Set<GmwLayerId> targetOtherLayers,
+    bool? includeBasemap,
     int? minZoom,
     int? maxZoom,
   }) async {
