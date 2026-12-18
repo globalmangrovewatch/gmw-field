@@ -28,6 +28,10 @@ class OfflineTileService {
       '${sampleDataPrefix}sundarbans_change.geojson';
   static const String alertsAsset =
       '${sampleDataPrefix}sundarbans_alerts.geojson';
+  static const String protomapsWhiteStyleAsset =
+      'assets/styles/protomaps_white.json';
+  static const String protomapsBlackStyleAsset =
+      'assets/styles/protomaps_black.json';
 
   final Future<Directory> Function() _documentsDirectoryProvider;
   final AssetBundle _assetBundle;
@@ -58,6 +62,8 @@ class OfflineTileService {
     ]);
 
     final totalBytes = await _computeDirectoryBytes(offlineDir);
+    final whiteStyleJson = await _tryLoadStringAsset(protomapsWhiteStyleAsset);
+    final blackStyleJson = await _tryLoadStringAsset(protomapsBlackStyleAsset);
 
     return LocalDataCatalog(
       storageDirectoryPath: offlineDir.path,
@@ -67,8 +73,18 @@ class OfflineTileService {
       extentGeoJson: results[1],
       changeGeoJson: results[2],
       alertsGeoJson: results[3],
+      protomapsWhiteStyleJson: whiteStyleJson,
+      protomapsBlackStyleJson: blackStyleJson,
       totalBytesOnDisk: totalBytes,
     );
+  }
+
+  Future<String?> _tryLoadStringAsset(String assetKey) async {
+    try {
+      return await _assetBundle.loadString(assetKey);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String?> _preparePmTilesIfAvailable(Directory offlineDir) async {

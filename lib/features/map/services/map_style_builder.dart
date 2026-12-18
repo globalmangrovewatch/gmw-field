@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/services/portolan_catalog_service.dart';
@@ -18,13 +20,20 @@ import 'package:gmw_mobile/features/portolan/services/portolan_catalog_service.d
 ///    when offline (or when no remote asset exists for that layer).
 /// 3. Bundled Sundarbans local offline fallback (`LocalDataCatalog`).
 class MapStyleBuilder {
-  const MapStyleBuilder();
+  const MapStyleBuilder({
+    this.basemapConfig = const BasemapConfig.fromEnvironment(),
+  });
+
+  final BasemapConfig basemapConfig;
 
   static const String basemapSourceId = 'gmw_basemap';
+  static const String protomapsSourceId = 'protomaps';
   static const String onlineBasemapSourceId = 'gmw_online_basemap';
   static const String onlineBasemapLayerId = 'basemap-online-raster';
   static const String offlineBasemapSourceId = 'gmw_offline_basemap';
   static const String offlineBasemapLayerId = 'basemap-offline-raster';
+  static const String defaultProtomapsPmTilesUrl =
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/protomaps-basemap-z13/protomaps_basemap_z13.pmtiles';
   static const String extentSourceId = 'gmw_extent';
   static const String extent2020SourceId = 'gmw_extent_2020';
   static const String changeSourceId = 'gmw_change';
@@ -51,6 +60,7 @@ class MapStyleBuilder {
     LocalDataCatalog catalog,
     MapState state, {
     PortolanCatalog? portolanCatalog,
+    List<PlanetTfoMosaic> planetMosaics = const [],
     ResolvedOfflineSources offlineSources = const ResolvedOfflineSources(),
     Map<GmwLayerId, String> localPackPmTiles = const {},
     ConnectivityStatus connectivity = ConnectivityStatus.offline,
@@ -189,18 +199,103 @@ class MapStyleBuilder {
     if (yearsLossSrc.isPmTiles) {
       sources[yearsSinceLossSourceId] = yearsLossSrc.toMapLibreSource();
     }
+    // Resolve Planet Tropical Forest Observatory (TFO) monthly raster tiles
+    // when online with a configured API key (and no Portolan PMTiles override).
+    String? planetMosaicTileUrl;
+    var planetMosaicMaxZoom = 15;
+    if (!mosaicsSrc.isPmTiles &&
+        connectivity == ConnectivityStatus.online &&
+        basemapConfig.hasPlanetTfoApiKey) {
+      final selectedLabel = state
+          .layer(GmwLayerId.monthlyMosaics)
+          .primaryPeriodValue;
+      PlanetTfoMosaic? matched;
+      if (selectedLabel != null) {
+        for (final m in planetMosaics) {
+          if (m.label == selectedLabel) {
+            matched = m;
+            break;
+          }
+        }
+      }
+      matched ??= planetMosaics.isNotEmpty ? planetMosaics.first : null;
+      final mosaicName =
+          matched?.name ?? PlanetTfoMosaic.mosaicNameFromLabel(selectedLabel);
+      if (mosaicName != null) {
+        planetMosaicTileUrl = basemapConfig.planetMosaicTileUrl(mosaicName);
+        planetMosaicMaxZoom = matched?.maxZoom ?? 15;
+      }
+    }
+
     if (mosaicsSrc.isPmTiles) {
       sources[mosaicsSourceId] = mosaicsSrc.toMapLibreSource();
+    } else if (planetMosaicTileUrl != null) {
+      sources[mosaicsSourceId] = {
+        'type': 'raster',
+        'tiles': [planetMosaicTileUrl],
+        'tileSize': 256,
+        'maxzoom': planetMosaicMaxZoom,
+      };
     }
     if (tidalMarshesSrc.isPmTiles) {
       sources[tidalMarshesSourceId] = tidalMarshesSrc.toMapLibreSource();
     }
-    if (connectivity == ConnectivityStatus.online) {
+    // Resolve Protomaps vector basemap (white/black) for Light & Dark modes.
+    final isVectorBasemapMode =
+        state.basemap == BasemapMode.light || state.basemap == BasemapMode.dark;
+    final rawProtomapsStyleJson = state.basemap == BasemapMode.light
+        ? catalog.protomapsWhiteStyleJson
+        : (state.basemap == BasemapMode.dark
+              ? catalog.protomapsBlackStyleJson
+              : null);
+    final protomapsPmTilesUri = isVectorBasemapMode
+        ? (connectivity == ConnectivityStatus.online
+              ? 'pmtiles://${portolanCatalog?.basemapAsset?.pmtilesUrl ?? defaultProtomapsPmTilesUrl}'
+              : offlineSources.vectorBasemap?.uri)
+        : null;
+
+    String? protomapsGlyphs;
+    String? protomapsSprite;
+    List<Map<String, Object?>>? protomapsLayers;
+    if (rawProtomapsStyleJson != null && protomapsPmTilesUri != null) {
+      try {
+        final decodedStyle =
+            jsonDecode(rawProtomapsStyleJson) as Map<String, Object?>;
+        final rawLayers = decodedStyle['layers'];
+        if (rawLayers is List<Object?> && rawLayers.isNotEmpty) {
+          protomapsLayers = rawLayers.whereType<Map<String, Object?>>().toList(
+            growable: false,
+          );
+          protomapsGlyphs = decodedStyle['glyphs'] as String?;
+          protomapsSprite = decodedStyle['sprite'] as String?;
+        }
+      } catch (_) {
+        // Fall back cleanly if style JSON is malformed.
+      }
+    }
+    final useProtomapsVector = protomapsLayers != null;
+
+    if (useProtomapsVector) {
+      sources[protomapsSourceId] = {
+        'type': 'vector',
+        'url': protomapsPmTilesUri,
+        'minzoom': 0,
+        'maxzoom': 13,
+      };
+    } else if (connectivity == ConnectivityStatus.online &&
+        state.basemap == BasemapMode.satellite) {
+      final (String tileUrl, int maxZoom) = basemapConfig.hasMapboxToken
+          ? (basemapConfig.mapboxSatelliteTileUrl!, 18)
+          : (BasemapConfig.eox2025SatelliteTileUrl, 14);
+      sources[onlineBasemapSourceId] = {
+        'type': 'raster',
+        'tiles': [tileUrl],
+        'tileSize': 256,
+        'maxzoom': maxZoom,
+      };
+    } else if (connectivity == ConnectivityStatus.online &&
+        isVectorBasemapMode) {
       final (String tileUrl, int maxZoom) = switch (state.basemap) {
-        BasemapMode.satellite => (
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          17,
-        ),
         BasemapMode.light => (
           'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
           16,
@@ -209,6 +304,7 @@ class MapStyleBuilder {
           'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
           16,
         ),
+        BasemapMode.satellite => (BasemapConfig.eox2025SatelliteTileUrl, 14),
       };
       sources[onlineBasemapSourceId] = {
         'type': 'raster',
@@ -216,7 +312,8 @@ class MapStyleBuilder {
         'tileSize': 256,
         'maxzoom': maxZoom,
       };
-    } else if (offlineSources.basemap != null) {
+    } else if (state.basemap == BasemapMode.satellite &&
+        offlineSources.basemap != null) {
       sources[offlineBasemapSourceId] = {
         'type': 'raster',
         'url': offlineSources.basemap!.uri,
@@ -225,59 +322,63 @@ class MapStyleBuilder {
     }
 
     final layers = <Map<String, Object?>>[
-      // 1. Offline Basemap Group (strictly separated from GMW overlays)
-      {
-        'id': 'basemap-background',
-        'type': 'background',
-        'paint': {'background-color': bgColor},
-      },
-      {
-        'id': 'basemap-land-fill',
-        'type': 'fill',
-        'source': basemapSourceId,
-        'filter': [
-          '==',
-          ['get', 'kind'],
-          'land',
-        ],
-        'paint': {'fill-color': landColor},
-      },
-      {
-        'id': 'basemap-land-outline',
-        'type': 'line',
-        'source': basemapSourceId,
-        'filter': [
-          '==',
-          ['get', 'kind'],
-          'land',
-        ],
-        'paint': {'line-color': landOutlineColor, 'line-width': 1.2},
-      },
-      {
-        'id': 'basemap-water-fill',
-        'type': 'fill',
-        'source': basemapSourceId,
-        'filter': [
-          '==',
-          ['get', 'kind'],
-          'water',
-        ],
-        'paint': {'fill-color': waterColor},
-      },
-      if (connectivity == ConnectivityStatus.online)
+      // 1. Basemap Group (strictly separated from GMW overlays)
+      if (useProtomapsVector)
+        ...protomapsLayers
+      else ...[
         {
-          'id': onlineBasemapLayerId,
-          'type': 'raster',
-          'source': onlineBasemapSourceId,
-          'paint': {'raster-opacity': 1.0},
-        }
-      else if (offlineSources.basemap != null)
-        {
-          'id': offlineBasemapLayerId,
-          'type': 'raster',
-          'source': offlineBasemapSourceId,
-          'paint': {'raster-opacity': 1.0},
+          'id': 'basemap-background',
+          'type': 'background',
+          'paint': {'background-color': bgColor},
         },
+        {
+          'id': 'basemap-land-fill',
+          'type': 'fill',
+          'source': basemapSourceId,
+          'filter': [
+            '==',
+            ['get', 'kind'],
+            'land',
+          ],
+          'paint': {'fill-color': landColor},
+        },
+        {
+          'id': 'basemap-land-outline',
+          'type': 'line',
+          'source': basemapSourceId,
+          'filter': [
+            '==',
+            ['get', 'kind'],
+            'land',
+          ],
+          'paint': {'line-color': landOutlineColor, 'line-width': 1.2},
+        },
+        {
+          'id': 'basemap-water-fill',
+          'type': 'fill',
+          'source': basemapSourceId,
+          'filter': [
+            '==',
+            ['get', 'kind'],
+            'water',
+          ],
+          'paint': {'fill-color': waterColor},
+        },
+        if (sources.containsKey(onlineBasemapSourceId))
+          {
+            'id': onlineBasemapLayerId,
+            'type': 'raster',
+            'source': onlineBasemapSourceId,
+            'paint': {'raster-opacity': 1.0},
+          }
+        else if (sources.containsKey(offlineBasemapSourceId))
+          {
+            'id': offlineBasemapLayerId,
+            'type': 'raster',
+            'source': offlineBasemapSourceId,
+            'paint': {'raster-opacity': 1.0},
+          },
+      ],
     ];
 
     // 2. GMW Data Overlays (bottom-to-top = reverse of UI layer order)
@@ -611,7 +712,7 @@ class MapStyleBuilder {
           layers.add(alertsLayer);
 
         case GmwLayerId.monthlyMosaics:
-          if (mosaicsSrc.isRasterPmTiles) {
+          if (mosaicsSrc.isRasterPmTiles || planetMosaicTileUrl != null) {
             layers.add(
               _rasterLayer(
                 id: mosaicsOverlayLayerId,
@@ -620,22 +721,6 @@ class MapStyleBuilder {
                 opacity: config.opacity,
               ),
             );
-          } else {
-            layers.add({
-              'id': mosaicsOverlayLayerId,
-              'type': 'fill',
-              'source': basemapSourceId,
-              'filter': [
-                '==',
-                ['get', 'kind'],
-                'land',
-              ],
-              'layout': {'visibility': visibility},
-              'paint': {
-                'fill-color': '#12689B',
-                'fill-opacity': _roundOpacity(0.14 * config.opacity),
-              },
-            });
           }
 
         case GmwLayerId.tidalMarshes:
@@ -686,6 +771,8 @@ class MapStyleBuilder {
     final styleDocument = <String, Object?>{
       'version': 8,
       'name': 'Global Mangrove Watch Offline Field Style',
+      'glyphs': ?protomapsGlyphs,
+      'sprite': ?protomapsSprite,
       'sources': sources,
       'layers': layers,
     };

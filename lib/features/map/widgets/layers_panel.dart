@@ -496,7 +496,14 @@ class _LayerLegend extends StatelessWidget {
             ),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
-          Text('4.7m tropical optical mosaic', style: labelStyle),
+          Expanded(
+            child: Text(
+              '4.77m monthly mosaic · © Planet Labs PBC',
+              style: labelStyle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       GmwLayerId.tidalMarshes => Row(
@@ -506,7 +513,14 @@ class _LayerLegend extends StatelessWidget {
             borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
-          Text('Tidal marsh habitat (10m, 2020)', style: labelStyle),
+          Expanded(
+            child: Text(
+              'Tidal marsh habitat (10m, 2020)',
+              style: labelStyle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     };

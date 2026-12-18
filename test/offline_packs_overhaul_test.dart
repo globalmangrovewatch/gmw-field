@@ -447,7 +447,12 @@ void main() {
     expect(await bmFile.exists(), isTrue);
     final header = PmTilesHeader.decode(await bmFile.readAsBytes());
     expect(header.tileType, PmTilesTileType.jpeg);
-    expect(header.maxZoom, 11);
+    expect(BasemapTileDownloader.defaultMaxZoom, 13);
+    expect(
+      BasemapTileDownloader.defaultEoxSatelliteTileUrl(13, 6120, 3600),
+      'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/13/3600/6120.jpg',
+    );
+    expect(header.maxZoom, 12);
 
     final resolved = await manager.resolveLocalSources([
       created,
@@ -484,6 +489,7 @@ class _InMemoryOfflinePacksNotifier extends OfflinePacksNotifier {
     required Set<int> targetYears,
     required Set<GmwLayerId> targetOtherLayers,
     bool? includeBasemap,
+    bool? includeVectorBasemap,
     int? minZoom,
     int? maxZoom,
   }) async {

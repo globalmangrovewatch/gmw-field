@@ -78,3 +78,6 @@ ios/Runner/GeneratedPluginRegistrant.*
 .env
 .env.*
 !.env.example
+env.local.json
+env.*.json
+!env.example.json

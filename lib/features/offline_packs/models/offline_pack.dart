@@ -14,6 +14,8 @@ class LocalDataCatalog {
     required this.alertsGeoJson,
     required this.totalBytesOnDisk,
     this.pmtilesUri,
+    this.protomapsWhiteStyleJson,
+    this.protomapsBlackStyleJson,
   });
 
   final String storageDirectoryPath;
@@ -23,6 +25,8 @@ class LocalDataCatalog {
   final String extentGeoJson;
   final String changeGeoJson;
   final String alertsGeoJson;
+  final String? protomapsWhiteStyleJson;
+  final String? protomapsBlackStyleJson;
   final int totalBytesOnDisk;
 
   bool get usingPmTiles => pmtilesUri != null;
@@ -67,13 +71,19 @@ class ResolvedOfflineSources {
     this.extentByYear = const {},
     this.layers = const {},
     this.basemap,
+    this.vectorBasemap,
   });
 
   final Map<int, LocalPmTilesSource> extentByYear;
   final Map<GmwLayerId, LocalPmTilesSource> layers;
   final LocalPmTilesSource? basemap;
+  final LocalPmTilesSource? vectorBasemap;
 
-  bool get isEmpty => extentByYear.isEmpty && layers.isEmpty && basemap == null;
+  bool get isEmpty =>
+      extentByYear.isEmpty &&
+      layers.isEmpty &&
+      basemap == null &&
+      vectorBasemap == null;
 
   @override
   bool operator ==(Object other) {
@@ -81,7 +91,8 @@ class ResolvedOfflineSources {
         (other is ResolvedOfflineSources &&
             mapEquals(other.extentByYear, extentByYear) &&
             mapEquals(other.layers, layers) &&
-            other.basemap == basemap);
+            other.basemap == basemap &&
+            other.vectorBasemap == vectorBasemap);
   }
 
   @override
@@ -93,6 +104,7 @@ class ResolvedOfflineSources {
       layers.entries.map((e) => Object.hash(e.key, e.value)),
     ),
     basemap,
+    vectorBasemap,
   );
 }
 
@@ -119,6 +131,8 @@ class OfflinePack {
     this.layerUpdatedAt = const {},
     this.basemapFile,
     this.basemapBytes = 0,
+    this.vectorBasemapFile,
+    this.vectorBasemapBytes = 0,
     this.bytesOnDisk = 0,
   });
 
@@ -170,15 +184,24 @@ class OfflinePack {
   /// Relative path to cached satellite basemap archive (`country_<ISO>/basemap_satellite.pmtiles`).
   final String? basemapFile;
   final int basemapBytes;
+
+  /// Relative path to cached Protomaps vector basemap (`country_<ISO>/basemap_vector.pmtiles`).
+  final String? vectorBasemapFile;
+  final int vectorBasemapBytes;
   final int bytesOnDisk;
 
   bool get hasOfflineBasemap => basemapFile != null && basemapFile!.isNotEmpty;
+  bool get hasOfflineVectorBasemap =>
+      vectorBasemapFile != null && vectorBasemapFile!.isNotEmpty;
 
   Set<GmwLayerId> get downloadedNonExtentLayers =>
       layerFiles.keys.where((id) => id != GmwLayerId.mangroveExtent).toSet();
 
   bool get hasLocalPmTiles =>
-      extentYearFiles.isNotEmpty || layerFiles.isNotEmpty || hasOfflineBasemap;
+      extentYearFiles.isNotEmpty ||
+      layerFiles.isNotEmpty ||
+      hasOfflineBasemap ||
+      hasOfflineVectorBasemap;
 
   int get totalExtentBytes =>
       extentYearBytes.values.fold<int>(0, (sum, b) => sum + b);
@@ -196,6 +219,9 @@ class OfflinePack {
     final parts = <String>[];
     if (hasOfflineBasemap) {
       parts.add('Satellite Basemap');
+    }
+    if (hasOfflineVectorBasemap) {
+      parts.add('Light/Dark Basemap');
     }
     if (downloadedYears.isNotEmpty) {
       parts.add('Extent ($yearsRangeLabel)');
@@ -252,6 +278,9 @@ class OfflinePack {
     String? basemapFile,
     bool clearBasemap = false,
     int? basemapBytes,
+    String? vectorBasemapFile,
+    bool clearVectorBasemap = false,
+    int? vectorBasemapBytes,
     int? bytesOnDisk,
   }) {
     return OfflinePack(
@@ -275,6 +304,12 @@ class OfflinePack {
       layerUpdatedAt: layerUpdatedAt ?? this.layerUpdatedAt,
       basemapFile: clearBasemap ? null : (basemapFile ?? this.basemapFile),
       basemapBytes: clearBasemap ? 0 : (basemapBytes ?? this.basemapBytes),
+      vectorBasemapFile: clearVectorBasemap
+          ? null
+          : (vectorBasemapFile ?? this.vectorBasemapFile),
+      vectorBasemapBytes: clearVectorBasemap
+          ? 0
+          : (vectorBasemapBytes ?? this.vectorBasemapBytes),
       bytesOnDisk: bytesOnDisk ?? this.bytesOnDisk,
     );
   }
@@ -311,6 +346,8 @@ class OfflinePack {
     },
     'basemapFile': basemapFile,
     'basemapBytes': basemapBytes,
+    'vectorBasemapFile': vectorBasemapFile,
+    'vectorBasemapBytes': vectorBasemapBytes,
     'bytesOnDisk': bytesOnDisk,
   };
 
@@ -388,6 +425,8 @@ class OfflinePack {
       },
       basemapFile: json['basemapFile'] as String?,
       basemapBytes: (json['basemapBytes'] as num?)?.toInt() ?? 0,
+      vectorBasemapFile: json['vectorBasemapFile'] as String?,
+      vectorBasemapBytes: (json['vectorBasemapBytes'] as num?)?.toInt() ?? 0,
       bytesOnDisk: (json['bytesOnDisk'] as num?)?.toInt() ?? 0,
     );
   }

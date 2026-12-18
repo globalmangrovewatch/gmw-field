@@ -8,6 +8,8 @@ import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
+import 'package:gmw_mobile/features/mosaics/providers/planet_tfo_provider.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
@@ -55,6 +57,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   String? _loadedExtentPeriod;
   String? _loadedAlertsStart;
   String? _loadedAlertsEnd;
+  String? _loadedMosaicsPeriod;
+  int _loadedPlanetMosaicsCount = 0;
   String? _loadedCatalogUrl;
   ConnectivityStatus _loadedConnectivity = ConnectivityStatus.offline;
   ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
@@ -66,6 +70,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     super.initState();
     final initialState = ref.read(mapStateProvider);
     final portolan = ref.read(portolanCatalogProvider).asData?.value;
+    final planetMosaics =
+        ref.read(planetTfoMosaicsProvider).asData?.value ??
+        const <PlanetTfoMosaic>[];
     final offlineSources =
         ref.read(localPackPmTilesProvider).asData?.value ??
         const ResolvedOfflineSources();
@@ -84,6 +91,10 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     _loadedAlertsEnd = initialState
         .layer(GmwLayerId.deforestationAlerts)
         .secondaryPeriodValue;
+    _loadedMosaicsPeriod = initialState
+        .layer(GmwLayerId.monthlyMosaics)
+        .primaryPeriodValue;
+    _loadedPlanetMosaicsCount = planetMosaics.length;
     _loadedCatalogUrl = portolan?.catalogUrl;
     _loadedOfflineSources = offlineSources;
     _loadedConnectivity = connectivity;
@@ -91,12 +102,19 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       widget.catalog,
       initialState,
       portolanCatalog: portolan,
+      planetMosaics: planetMosaics,
       offlineSources: offlineSources,
       connectivity: connectivity,
     );
-    if (portolan != null) {
+    if (portolan != null || planetMosaics.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _syncCatalogTemporalBounds(portolan);
+        if (!mounted) return;
+        if (portolan != null) _syncCatalogTemporalBounds(portolan);
+        if (planetMosaics.isNotEmpty) {
+          ref
+              .read(mapStateProvider.notifier)
+              .syncAvailableMosaics(planetMosaics);
+        }
       });
     }
   }
@@ -115,6 +133,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   void _rebuildStyleIfNeeded({
     required MapState mapState,
     required PortolanCatalog? portolan,
+    required List<PlanetTfoMosaic> planetMosaics,
     required ResolvedOfflineSources offlineSources,
     required ConnectivityStatus connectivity,
     required bool forceReload,
@@ -128,6 +147,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     final alertsEnd = mapState
         .layer(GmwLayerId.deforestationAlerts)
         .secondaryPeriodValue;
+    final mosaicsPeriod = mapState
+        .layer(GmwLayerId.monthlyMosaics)
+        .primaryPeriodValue;
     final needsStyleReload =
         forceReload ||
         mapState.basemap != _loadedBasemap ||
@@ -135,6 +157,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         extentPeriod != _loadedExtentPeriod ||
         alertsStart != _loadedAlertsStart ||
         alertsEnd != _loadedAlertsEnd ||
+        mosaicsPeriod != _loadedMosaicsPeriod ||
+        planetMosaics.length != _loadedPlanetMosaicsCount ||
         portolan?.catalogUrl != _loadedCatalogUrl ||
         connectivity != _loadedConnectivity ||
         offlineSources != _loadedOfflineSources;
@@ -146,6 +170,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _loadedExtentPeriod = extentPeriod;
         _loadedAlertsStart = alertsStart;
         _loadedAlertsEnd = alertsEnd;
+        _loadedMosaicsPeriod = mosaicsPeriod;
+        _loadedPlanetMosaicsCount = planetMosaics.length;
         _loadedCatalogUrl = portolan?.catalogUrl;
         _loadedConnectivity = connectivity;
         _loadedOfflineSources = offlineSources;
@@ -153,6 +179,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           widget.catalog,
           mapState,
           portolanCatalog: portolan,
+          planetMosaics: planetMosaics,
           offlineSources: offlineSources,
           connectivity: connectivity,
         );
@@ -218,6 +245,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       _rebuildStyleIfNeeded(
         mapState: next,
         portolan: ref.read(portolanCatalogProvider).asData?.value,
+        planetMosaics:
+            ref.read(planetTfoMosaicsProvider).asData?.value ??
+            const <PlanetTfoMosaic>[],
         offlineSources:
             ref.read(localPackPmTilesProvider).asData?.value ??
             const ResolvedOfflineSources(),
@@ -237,6 +267,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       _rebuildStyleIfNeeded(
         mapState: ref.read(mapStateProvider),
         portolan: catalog,
+        planetMosaics:
+            ref.read(planetTfoMosaicsProvider).asData?.value ??
+            const <PlanetTfoMosaic>[],
         offlineSources:
             ref.read(localPackPmTilesProvider).asData?.value ??
             const ResolvedOfflineSources(),
@@ -244,6 +277,27 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             ref.read(connectivityStatusProvider).asData?.value ??
             ConnectivityStatus.offline,
         forceReload: true,
+      );
+    });
+
+    ref.listen<AsyncValue<List<PlanetTfoMosaic>>>(planetTfoMosaicsProvider, (
+      _,
+      next,
+    ) {
+      final mosaics = next.asData?.value;
+      if (mosaics == null || mosaics.isEmpty) return;
+      ref.read(mapStateProvider.notifier).syncAvailableMosaics(mosaics);
+      _rebuildStyleIfNeeded(
+        mapState: ref.read(mapStateProvider),
+        portolan: ref.read(portolanCatalogProvider).asData?.value,
+        planetMosaics: mosaics,
+        offlineSources:
+            ref.read(localPackPmTilesProvider).asData?.value ??
+            const ResolvedOfflineSources(),
+        connectivity:
+            ref.read(connectivityStatusProvider).asData?.value ??
+            ConnectivityStatus.offline,
+        forceReload: false,
       );
     });
 
@@ -256,6 +310,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       _rebuildStyleIfNeeded(
         mapState: ref.read(mapStateProvider),
         portolan: ref.read(portolanCatalogProvider).asData?.value,
+        planetMosaics:
+            ref.read(planetTfoMosaicsProvider).asData?.value ??
+            const <PlanetTfoMosaic>[],
         offlineSources: offlineSources,
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
@@ -271,13 +328,20 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       final status = next.asData?.value;
       if (status == null) return;
       final currentCatalog = ref.read(portolanCatalogProvider).asData?.value;
+      final currentMosaics =
+          ref.read(planetTfoMosaicsProvider).asData?.value ??
+          const <PlanetTfoMosaic>[];
       if (status == ConnectivityStatus.online &&
           (currentCatalog == null || !currentCatalog.isRemote)) {
         unawaited(ref.read(portolanCatalogProvider.notifier).refreshCatalog());
       }
+      if (status == ConnectivityStatus.online && currentMosaics.isEmpty) {
+        unawaited(ref.read(planetTfoMosaicsProvider.notifier).refresh());
+      }
       _rebuildStyleIfNeeded(
         mapState: ref.read(mapStateProvider),
         portolan: currentCatalog,
+        planetMosaics: currentMosaics,
         offlineSources:
             ref.read(localPackPmTilesProvider).asData?.value ??
             const ResolvedOfflineSources(),
@@ -411,7 +475,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         style: style,
         layerId: MapStyleBuilder.mosaicsOverlayLayerId,
         config: state.layer(GmwLayerId.monthlyMosaics),
-        fillMultiplier: 0.14,
+        fillMultiplier: 1.0,
       );
 
       _updateLayerOpacity(

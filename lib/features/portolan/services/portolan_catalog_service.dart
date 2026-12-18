@@ -91,6 +91,7 @@ class PortolanCatalogService {
     final rootJson = await _fetchJson(catalogUri);
     final layers = <GmwLayerId, PortolanLayerAsset>{};
     PortolanStatsAsset? statsAsset;
+    PortolanBasemapAsset? basemapAsset;
 
     final portolanVersion = _extractPortolanVersion(rootJson);
     final title =
@@ -116,6 +117,14 @@ class PortolanCatalogService {
       final childUri = catalogUri.resolve(href);
       try {
         final childJson = await _fetchJson(childUri);
+        final discoveredBasemap = _extractProtomapsBasemap(
+          stacObj: childJson,
+          baseUri: childUri,
+        );
+        if (discoveredBasemap != null) {
+          basemapAsset ??= discoveredBasemap;
+          continue;
+        }
         final discoveredStyle = await _discoverStyleMetadata(
           stacObj: childJson,
           baseUri: childUri,
@@ -174,6 +183,50 @@ class PortolanCatalogService {
       updatedAt: updatedAt,
       layers: layers,
       statsAsset: statsAsset,
+      basemapAsset: basemapAsset,
+    );
+  }
+
+  PortolanBasemapAsset? _extractProtomapsBasemap({
+    required Map<String, Object?> stacObj,
+    required Uri baseUri,
+  }) {
+    final id = (stacObj['id'] as String? ?? '').toLowerCase();
+    if (!id.contains('protomaps') && !id.contains('basemap')) {
+      return null;
+    }
+
+    final links = (stacObj['links'] as List<Object?>? ?? const [])
+        .whereType<Map<String, Object?>>();
+    String? pmtilesUrl;
+    String? whiteStyleUrl;
+    String? blackStyleUrl;
+
+    for (final link in links) {
+      final rel = (link['rel'] as String? ?? '').toLowerCase();
+      final href = link['href'] as String?;
+      if (href == null || href.isEmpty) continue;
+      final resolved = _resolveHref(href, baseUri);
+      final title = (link['title'] as String? ?? '').toLowerCase();
+
+      if (rel == 'pmtiles' || href.toLowerCase().endsWith('.pmtiles')) {
+        pmtilesUrl ??= resolved;
+      } else if (rel == 'style') {
+        if (href.toLowerCase().contains('white') || title.contains('white')) {
+          whiteStyleUrl ??= resolved;
+        } else if (href.toLowerCase().contains('black') ||
+            title.contains('black')) {
+          blackStyleUrl ??= resolved;
+        }
+      }
+    }
+
+    if (pmtilesUrl == null) return null;
+    return PortolanBasemapAsset(
+      pmtilesUrl: pmtilesUrl,
+      updatedAt: stacObj['updated'] as String? ?? '',
+      whiteStyleUrl: whiteStyleUrl,
+      blackStyleUrl: blackStyleUrl,
     );
   }
 
@@ -551,6 +604,7 @@ class PortolanCatalogService {
     'alerts': GmwLayerId.deforestationAlerts,
     'monthlymosaics': GmwLayerId.monthlyMosaics,
     'mosaics': GmwLayerId.monthlyMosaics,
+    'planettfo': GmwLayerId.monthlyMosaics,
     'planetnicfi': GmwLayerId.monthlyMosaics,
     'globaltidalmarshes2020': GmwLayerId.tidalMarshes,
     'tidalmarshes': GmwLayerId.tidalMarshes,

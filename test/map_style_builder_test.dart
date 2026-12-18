@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 
@@ -834,6 +836,274 @@ void main() {
       (offlineSourcesMap[MapStyleBuilder.tidalMarshesSourceId]!
           as Map<String, Object?>)['type'],
       'raster',
+    );
+  });
+
+  test('uses Mapbox Satellite online when token is configured, and falls back to EOX 2025 when token is absent', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const mapboxBuilder = MapStyleBuilder(
+      basemapConfig: BasemapConfig(
+        mapboxAccessToken: 'pk.test_token_123',
+        mapboxSatelliteStyle: 'mapbox://styles/mapbox/satellite-streets-v12',
+      ),
+    );
+    final withToken = jsonDecode(
+      mapboxBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final mapboxSrc =
+        (withToken['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.onlineBasemapSourceId]!
+            as Map<String, Object?>;
+    expect(
+      (mapboxSrc['tiles']! as List<Object?>).first,
+      'https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/256/{z}/{x}/{y}@2x?access_token=pk.test_token_123',
+    );
+
+    const noTokenBuilder = MapStyleBuilder(basemapConfig: BasemapConfig());
+    final withoutToken = jsonDecode(
+      noTokenBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final eoxSrc =
+        (withoutToken['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.onlineBasemapSourceId]!
+            as Map<String, Object?>;
+    expect(
+      (eoxSrc['tiles']! as List<Object?>).first,
+      contains('s2cloudless-2025_3857'),
+    );
+  });
+
+  test('renders Protomaps white & black vector basemaps online and offline beneath GMW overlays', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final sampleWhite = jsonEncode({
+      'version': 8,
+      'glyphs': 'https://example.org/fonts/{fontstack}/{range}.pbf',
+      'sprite': 'https://example.org/sprites/v4/white',
+      'layers': [
+        {
+          'id': 'background',
+          'type': 'background',
+          'paint': {'background-color': '#ffffff'},
+        },
+        {
+          'id': 'water',
+          'type': 'fill',
+          'source': 'protomaps',
+          'source-layer': 'water',
+          'paint': {'fill-color': '#e0e0e0'},
+        },
+      ],
+    });
+    final sampleBlack = jsonEncode({
+      'version': 8,
+      'glyphs': 'https://example.org/fonts/{fontstack}/{range}.pbf',
+      'sprite': 'https://example.org/sprites/v4/black',
+      'layers': [
+        {
+          'id': 'background',
+          'type': 'background',
+          'paint': {'background-color': '#000000'},
+        },
+      ],
+    });
+
+    final localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      protomapsWhiteStyleJson: sampleWhite,
+      protomapsBlackStyleJson: sampleBlack,
+      totalBytesOnDisk: 1024,
+    );
+
+    const remoteCatalog = PortolanCatalog(
+      catalogUrl: 'https://example.org/PortolanData/catalog.json',
+      title: 'GMW',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-18T00:00:00Z',
+      layers: {},
+      basemapAsset: PortolanBasemapAsset(
+        pmtilesUrl: 'https://example.org/protomaps_basemap_z13.pmtiles',
+        updatedAt: '2026-12-18T00:00:00Z',
+      ),
+    );
+
+    // 1. Light mode online -> Protomaps White vector PMTiles beneath GMW overlays.
+    container.read(mapStateProvider.notifier).setBasemap(BasemapMode.light);
+    final onlineLight = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: remoteCatalog,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    expect(
+      onlineLight['glyphs'],
+      'https://example.org/fonts/{fontstack}/{range}.pbf',
+    );
+    expect(onlineLight['sprite'], 'https://example.org/sprites/v4/white');
+    final onlineSources = onlineLight['sources']! as Map<String, Object?>;
+    final protoSrc =
+        onlineSources[MapStyleBuilder.protomapsSourceId]!
+            as Map<String, Object?>;
+    expect(protoSrc['type'], 'vector');
+    expect(
+      protoSrc['url'],
+      'pmtiles://https://example.org/protomaps_basemap_z13.pmtiles',
+    );
+    final lightLayers = (onlineLight['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final waterIdx = lightLayers.indexWhere((l) => l['id'] == 'water');
+    final extentIdx = lightLayers.indexWhere(
+      (l) => l['id'] == MapStyleBuilder.extentFillLayerId,
+    );
+    expect(waterIdx, greaterThanOrEqualTo(0));
+    expect(waterIdx, lessThan(extentIdx));
+
+    // 2. Dark mode offline with cached basemap_vector.pmtiles -> uses local file URI.
+    container.read(mapStateProvider.notifier).setBasemap(BasemapMode.dark);
+    const offlineVec = ResolvedOfflineSources(
+      vectorBasemap: LocalPmTilesSource(
+        uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/basemap_vector.pmtiles',
+      ),
+    );
+    final offlineDark = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineVec,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    expect(offlineDark['sprite'], 'https://example.org/sprites/v4/black');
+    final offlineProtoSrc =
+        (offlineDark['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.protomapsSourceId]!
+            as Map<String, Object?>;
+    expect(
+      offlineProtoSrc['url'],
+      'pmtiles://file:///tmp/offline_packs/country_BGD/basemap_vector.pmtiles',
+    );
+  });
+
+  test('renders live Planet TFO monthly mosaic tiles when online with API key and updates when month changes', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const planetMosaics = [
+      PlanetTfoMosaic(
+        name: 'planet_medres_visual_2026-11_mosaic',
+        label: 'Nov 2026',
+        firstAcquired: '2026-11-01T00:00:00.000Z',
+        lastAcquired: '2026-12-01T00:00:00.000Z',
+      ),
+      PlanetTfoMosaic(
+        name: 'planet_medres_visual_2026-10_mosaic',
+        label: 'Oct 2026',
+        firstAcquired: '2026-10-01T00:00:00.000Z',
+        lastAcquired: '2026-11-01T00:00:00.000Z',
+      ),
+    ];
+
+    container.read(mapStateProvider.notifier)
+      ..syncAvailableMosaics(planetMosaics)
+      ..toggleLayer(GmwLayerId.monthlyMosaics);
+
+    const planetBuilder = MapStyleBuilder(
+      basemapConfig: BasemapConfig(planetTfoApiKey: 'PLAK_TEST_KEY'),
+    );
+
+    final novStyle = jsonDecode(
+      planetBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        planetMosaics: planetMosaics,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final novSrc =
+        (novStyle['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.mosaicsSourceId]!
+            as Map<String, Object?>;
+    expect(novSrc['type'], 'raster');
+    expect(
+      (novSrc['tiles']! as List<Object?>).first,
+      'https://tiles.planet.com/basemaps/v1/planet-tiles/planet_medres_visual_2026-11_mosaic/gmap/{z}/{x}/{y}.png?api_key=PLAK_TEST_KEY',
+    );
+
+    // Switch to Oct 2026 -> tile URL updates immediately.
+    container
+        .read(mapStateProvider.notifier)
+        .setLayerPrimaryPeriod(GmwLayerId.monthlyMosaics, 'Oct 2026');
+    final octStyle = jsonDecode(
+      planetBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        planetMosaics: planetMosaics,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final octSrc =
+        (octStyle['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.mosaicsSourceId]!
+            as Map<String, Object?>;
+    expect(
+      (octSrc['tiles']! as List<Object?>).first,
+      'https://tiles.planet.com/basemaps/v1/planet-tiles/planet_medres_visual_2026-10_mosaic/gmap/{z}/{x}/{y}.png?api_key=PLAK_TEST_KEY',
+    );
+
+    // Offline without local PMTiles -> no fake GeoJSON mosaic overlay emitted.
+    final offlineStyle = jsonDecode(
+      planetBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        planetMosaics: planetMosaics,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final offlineLayers = (offlineStyle['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    expect(
+      offlineLayers.any(
+        (l) => l['id'] == MapStyleBuilder.mosaicsOverlayLayerId,
+      ),
+      isFalse,
     );
   });
 }

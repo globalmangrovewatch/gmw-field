@@ -3,13 +3,15 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_extractor.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 import 'package:http/http.dart' as http;
 
-/// Pure-Dart downloader that fetches ESRI World Imagery raster tiles for a
-/// country bounding box (`z2–z11`, capped at [maxTileBudget] for continental
-/// countries) and packs them into a standalone PMTiles v3 JPEG archive.
+/// Pure-Dart downloader that fetches EOX Sentinel-2 Cloudless 2025 raster tiles
+/// (`CC BY-NC-SA 4.0`) for a country bounding box (`z2–z13`, capped at
+/// [maxTileBudget] for larger countries) and packs them into a standalone
+/// PMTiles v3 JPEG archive.
 class BasemapTileDownloader {
   BasemapTileDownloader({
     http.Client? httpClient,
@@ -17,15 +19,15 @@ class BasemapTileDownloader {
     String Function(int z, int x, int y)? tileUrlBuilder,
   }) : _httpClient = httpClient ?? http.Client(),
        _writer = writer ?? const PmTilesWriter(),
-       _tileUrlBuilder = tileUrlBuilder ?? defaultEsriSatelliteTileUrl;
+       _tileUrlBuilder = tileUrlBuilder ?? defaultEoxSatelliteTileUrl;
 
   static const int defaultMinZoom = 2;
-  static const int defaultMaxZoom = 11;
+  static const int defaultMaxZoom = 13;
   static const int maxTileBudget = 2500;
   static const int estimatedBytesPerTile = 18 * 1024;
 
-  static String defaultEsriSatelliteTileUrl(int z, int x, int y) =>
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x';
+  static String defaultEoxSatelliteTileUrl(int z, int x, int y) =>
+      BasemapConfig.eox2025TileUrlForCoord(z, x, y);
 
   final http.Client _httpClient;
   final PmTilesWriter _writer;
@@ -147,7 +149,8 @@ class BasemapTileDownloader {
       maxZoom: effectiveMaxZ,
       bounds: bbox,
       metadata: const {
-        'name': 'ESRI World Imagery Satellite Basemap',
+        'name': 'EOX Sentinel-2 Cloudless 2025',
+        'attribution': 'EOxCloudless 2025 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
         'format': 'jpg',
         'type': 'baselayer',
       },

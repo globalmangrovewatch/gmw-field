@@ -49,6 +49,7 @@ class OfflinePackManager {
   static const String _packsDirName = 'offline_packs';
   static const String _manifestFileName = 'manifest.json';
   static const String basemapFileName = 'basemap_satellite.pmtiles';
+  static const String vectorBasemapFileName = 'basemap_vector.pmtiles';
   static const int minExtentYear = 1985;
   static const int maxExtentYear = 2025;
 
@@ -163,9 +164,25 @@ class OfflinePackManager {
         }
       }
 
+      String? validVectorBasemapFile;
+      var validVectorBasemapBytes = 0;
+      if (pack.vectorBasemapFile != null &&
+          pack.vectorBasemapFile!.isNotEmpty) {
+        final vecFile = File(p.join(packsDir.path, pack.vectorBasemapFile!));
+        if (vecFile.existsSync()) {
+          validVectorBasemapFile = pack.vectorBasemapFile;
+          validVectorBasemapBytes = pack.vectorBasemapBytes > 0
+              ? pack.vectorBasemapBytes
+              : vecFile.lengthSync();
+        } else {
+          manifestChanged = true;
+        }
+      }
+
       if (validYearFiles.isEmpty &&
           validLayerFiles.isEmpty &&
-          validBasemapFile == null) {
+          validBasemapFile == null &&
+          validVectorBasemapFile == null) {
         manifestChanged = true;
         continue;
       }
@@ -180,7 +197,8 @@ class OfflinePackManager {
       final totalBytes =
           validYearBytes.values.fold<int>(0, (s, b) => s + b) +
           validLayerBytes.values.fold<int>(0, (s, b) => s + b) +
-          validBasemapBytes;
+          validBasemapBytes +
+          validVectorBasemapBytes;
 
       seenIds.add(canonicalId);
       cleaned.add(
@@ -196,6 +214,9 @@ class OfflinePackManager {
           basemapFile: validBasemapFile,
           clearBasemap: validBasemapFile == null,
           basemapBytes: validBasemapBytes,
+          vectorBasemapFile: validVectorBasemapFile,
+          clearVectorBasemap: validVectorBasemapFile == null,
+          vectorBasemapBytes: validVectorBasemapBytes,
           bytesOnDisk: totalBytes,
         ),
       );
@@ -232,6 +253,7 @@ class OfflinePackManager {
     required Set<GmwLayerId> targetOtherLayers,
     required PortolanCatalog catalog,
     bool? includeBasemap,
+    bool? includeVectorBasemap,
     int? minZoom,
     int? maxZoom,
     void Function(PackDownloadProgress progress)? onProgress,
@@ -257,10 +279,13 @@ class OfflinePackManager {
     };
     final hadBasemap = existingPack?.hasOfflineBasemap ?? false;
     final targetBasemap = includeBasemap ?? hadBasemap;
+    final hadVectorBasemap = existingPack?.hasOfflineVectorBasemap ?? false;
+    final targetVectorBasemap = includeVectorBasemap ?? hadVectorBasemap;
 
     if (cleanTargetYears.isEmpty &&
         cleanTargetOther.isEmpty &&
-        !targetBasemap) {
+        !targetBasemap &&
+        !targetVectorBasemap) {
       if (await packDir.exists()) {
         await packDir.delete(recursive: true);
       }
@@ -282,6 +307,8 @@ class OfflinePackManager {
     final layersToRemove = existingOther.difference(cleanTargetOther).toList();
     final addBasemap = targetBasemap && !hadBasemap;
     final removeBasemap = !targetBasemap && hadBasemap;
+    final addVectorBasemap = targetVectorBasemap && !hadVectorBasemap;
+    final removeVectorBasemap = !targetVectorBasemap && hadVectorBasemap;
 
     final totalOps =
         (yearsToAdd.length +
@@ -289,7 +316,9 @@ class OfflinePackManager {
                 yearsToRemove.length +
                 layersToRemove.length +
                 (addBasemap ? 1 : 0) +
-                (removeBasemap ? 1 : 0))
+                (removeBasemap ? 1 : 0) +
+                (addVectorBasemap ? 1 : 0) +
+                (removeVectorBasemap ? 1 : 0))
             .clamp(1, 9999);
 
     var completedOps = 0;
@@ -331,8 +360,31 @@ class OfflinePackManager {
     );
     var nextBasemapFile = existingPack?.basemapFile;
     var nextBasemapBytes = existingPack?.basemapBytes ?? 0;
+    var nextVectorBasemapFile = existingPack?.vectorBasemapFile;
+    var nextVectorBasemapBytes = existingPack?.vectorBasemapBytes ?? 0;
 
     // 1. Delete unselected files first to free disk space.
+    if (removeVectorBasemap) {
+      onProgress?.call(
+        PackDownloadProgress(
+          packId: packId,
+          packName: country.name,
+          currentLayerLabel: 'Removing Light/Dark Basemap…',
+          progress: (completedOps / totalOps).clamp(0.02, 0.99),
+          completedLayers: completedOps,
+          totalLayers: totalOps,
+        ),
+      );
+      if (nextVectorBasemapFile != null) {
+        final vecFile = File(p.join(packsDir.path, nextVectorBasemapFile));
+        if (await vecFile.exists()) {
+          await vecFile.delete();
+        }
+      }
+      nextVectorBasemapFile = null;
+      nextVectorBasemapBytes = 0;
+      completedOps++;
+    }
     if (removeBasemap) {
       onProgress?.call(
         PackDownloadProgress(
@@ -602,6 +654,48 @@ class OfflinePackManager {
       completedOps++;
     }
 
+    // 5. Download Protomaps Light & Dark Vector Basemap (z0–z12, separate archive).
+    if (addVectorBasemap) {
+      final remoteVecUrl = catalog.basemapAsset?.pmtilesUrl;
+      if (remoteVecUrl != null && remoteVecUrl.isNotEmpty) {
+        final outFile = File(p.join(packDir.path, vectorBasemapFileName));
+        onProgress?.call(
+          PackDownloadProgress(
+            packId: packId,
+            packName: country.name,
+            currentLayerLabel: 'Downloading Light/Dark Basemap…',
+            progress: (completedOps / totalOps).clamp(0.02, 0.99),
+            completedLayers: completedOps,
+            totalLayers: totalOps,
+          ),
+        );
+        final result = await _extractor.extractBbox(
+          remoteUrl: Uri.parse(remoteVecUrl),
+          bbox: bbox,
+          minZoom: 0,
+          maxZoom: 12,
+          outputFile: outFile,
+          onProgress: (pTile) {
+            final overall = (completedOps + pTile.fraction) / totalOps;
+            onProgress?.call(
+              PackDownloadProgress(
+                packId: packId,
+                packName: country.name,
+                currentLayerLabel:
+                    'Downloading Light/Dark Basemap (${pTile.tilesFetched}/${pTile.totalTiles})…',
+                progress: overall.clamp(0.02, 0.99),
+                completedLayers: completedOps,
+                totalLayers: totalOps,
+              ),
+            );
+          },
+        );
+        nextVectorBasemapFile = p.join(packId, vectorBasemapFileName);
+        nextVectorBasemapBytes = result.bytesWritten;
+      }
+      completedOps++;
+    }
+
     onProgress?.call(
       PackDownloadProgress(
         packId: packId,
@@ -616,7 +710,8 @@ class OfflinePackManager {
     final totalBytes =
         nextYearBytes.values.fold<int>(0, (s, b) => s + b) +
         nextLayerBytes.values.fold<int>(0, (s, b) => s + b) +
-        nextBasemapBytes;
+        nextBasemapBytes +
+        nextVectorBasemapBytes;
     final nowLabel = _formatTodayLabel(DateTime.now());
 
     final updatedPack = OfflinePack(
@@ -638,6 +733,8 @@ class OfflinePackManager {
       layerUpdatedAt: nextUpdatedAt,
       basemapFile: nextBasemapFile,
       basemapBytes: nextBasemapBytes,
+      vectorBasemapFile: nextVectorBasemapFile,
+      vectorBasemapBytes: nextVectorBasemapBytes,
       bytesOnDisk: totalBytes,
     );
 
@@ -684,6 +781,7 @@ class OfflinePackManager {
     final extentByYear = <int, LocalPmTilesSource>{};
     final layers = <GmwLayerId, LocalPmTilesSource>{};
     LocalPmTilesSource? basemap;
+    LocalPmTilesSource? vectorBasemap;
 
     for (final pack in orderedPacks) {
       if (basemap == null &&
@@ -693,6 +791,16 @@ class OfflinePackManager {
         if (await bmFile.exists()) {
           basemap = LocalPmTilesSource(
             uri: 'pmtiles://${p.toUri(bmFile.path)}',
+          );
+        }
+      }
+      if (vectorBasemap == null &&
+          pack.vectorBasemapFile != null &&
+          pack.vectorBasemapFile!.isNotEmpty) {
+        final vecFile = File(p.join(packsDir.path, pack.vectorBasemapFile!));
+        if (await vecFile.exists()) {
+          vectorBasemap = LocalPmTilesSource(
+            uri: 'pmtiles://${p.toUri(vecFile.path)}',
           );
         }
       }
@@ -723,6 +831,7 @@ class OfflinePackManager {
       extentByYear: extentByYear,
       layers: layers,
       basemap: basemap,
+      vectorBasemap: vectorBasemap,
     );
   }
 

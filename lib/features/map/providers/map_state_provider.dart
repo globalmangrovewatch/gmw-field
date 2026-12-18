@@ -3,6 +3,7 @@ import 'package:gmw_mobile/core/constants/gmw_aois.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
+import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 
 /// Optional local session storage injected in `main.dart` (null in pure widget tests).
@@ -32,6 +33,7 @@ class MapStateNotifier extends Notifier<MapState> {
   static const MonthYear defaultAlertMaxMonth = MonthYear(2026, 10);
 
   bool _restoredAlertDates = false;
+  bool _restoredMosaicPeriod = false;
 
   @override
   MapState build() {
@@ -239,15 +241,12 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.monthlyMosaics: const MapLayerConfig(
           id: GmwLayerId.monthlyMosaics,
           title: 'Monthly Satellite Mosaics',
-          subtitle: 'Planet-NICFI mosaic',
-          enabled: true,
+          subtitle: 'Planet Tropical Forest Observatory',
+          enabled: false,
           opacity: 1.0,
-          primaryPeriodTitle: 'Reference Month',
-          primaryPeriodValue: 'Oct 2026',
-          availablePrimaryPeriods: ['Oct 2026', 'Sep 2026', 'Jun 2026'],
-          secondaryPeriodTitle: 'Target Month',
-          secondaryPeriodValue: 'Nov 2026',
-          availableSecondaryPeriods: ['Nov 2026', 'Oct 2026', 'Aug 2026'],
+          primaryPeriodTitle: 'Mosaic Month',
+          primaryPeriodValue: 'Nov 2026',
+          availablePrimaryPeriods: ['Nov 2026'],
         ),
         GmwLayerId.tidalMarshes: const MapLayerConfig(
           id: GmwLayerId.tidalMarshes,
@@ -310,6 +309,23 @@ class MapStateNotifier extends Notifier<MapState> {
           secondaryPeriodValue: resolvedEnd.format(),
           availablePrimaryPeriods: expandedMonths,
           availableSecondaryPeriods: expandedMonths,
+        );
+      } else if (entry.key == GmwLayerId.monthlyMosaics) {
+        final savedMonth = saved.primaryPeriodValue?.trim();
+        final hasSavedMonth = savedMonth != null && savedMonth.isNotEmpty;
+        if (hasSavedMonth) {
+          _restoredMosaicPeriod = true;
+        }
+        final periods = hasSavedMonth
+            ? {savedMonth, ...base.availablePrimaryPeriods}.toList()
+            : base.availablePrimaryPeriods;
+        mergedLayers[entry.key] = base.copyWith(
+          enabled: saved.enabled,
+          opacity: saved.opacity.clamp(0.0, 1.0),
+          primaryPeriodValue: hasSavedMonth
+              ? savedMonth
+              : base.primaryPeriodValue,
+          availablePrimaryPeriods: periods,
         );
       } else {
         final validPrimary =
@@ -415,6 +431,35 @@ class MapStateNotifier extends Notifier<MapState> {
         secondaryPeriodValue: nextEnd.format(),
         availablePrimaryPeriods: nextMonths,
         availableSecondaryPeriods: nextMonths,
+      );
+    state = state.copyWith(layers: updated);
+  }
+
+  /// Dynamically updates the Monthly Satellite Mosaics selector from the live
+  /// Planet Tropical Forest Observatory (TFO) API list (newest month first).
+  void syncAvailableMosaics(List<PlanetTfoMosaic> mosaics) {
+    if (mosaics.isEmpty) return;
+
+    final labels = [for (final m in mosaics) m.label];
+    final current = state.layer(GmwLayerId.monthlyMosaics);
+    final selected = current.primaryPeriodValue;
+    final keepSelected =
+        (_restoredMosaicPeriod || current.availablePrimaryPeriods.length > 1) &&
+        selected != null &&
+        labels.contains(selected);
+    _restoredMosaicPeriod = false;
+
+    final nextSelected = keepSelected ? selected : labels.first;
+    if (current.primaryPeriodValue == nextSelected &&
+        current.availablePrimaryPeriods.length == labels.length &&
+        current.availablePrimaryPeriods.first == labels.first) {
+      return;
+    }
+
+    final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
+      ..[GmwLayerId.monthlyMosaics] = current.copyWith(
+        primaryPeriodValue: nextSelected,
+        availablePrimaryPeriods: labels,
       );
     state = state.copyWith(layers: updated);
   }

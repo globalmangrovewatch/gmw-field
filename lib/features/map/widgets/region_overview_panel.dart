@@ -208,7 +208,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'Planet-NICFI · ${config.primaryPeriodValue ?? 'Oct 2026'} → ${config.secondaryPeriodValue ?? 'Nov 2026'}',
+                    'Planet TFO · ${config.primaryPeriodValue ?? 'Latest'} · © Planet Labs PBC',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -218,7 +218,7 @@ class _LayerStatCard extends ConsumerWidget {
             ),
             const SizedBox(width: GmwSpacing.gutterSm),
             Text(
-              '4.7m',
+              '4.77m',
               style: GmwTheme.monoMd(
                 scheme.primary,
                 fontWeight: FontWeight.w700,

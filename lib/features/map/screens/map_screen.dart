@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/config/basemap_config.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
@@ -253,7 +255,36 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
-                // 3. Draggable Bottom Sheet (Layers, Offline Regions, Overview)
+                // 3b. Bottom-left basemap attribution pill tracking above the sheet
+                ValueListenableBuilder<double>(
+                  valueListenable: _sheetExtent,
+                  builder: (context, extent, child) {
+                    const chipHeight = 32.0;
+                    final upperBound = screenHeight > GmwSpacing.gutterLg
+                        ? screenHeight
+                        : GmwSpacing.gutterLg;
+                    final maxBottom =
+                        (screenHeight - topPadding - 140.0 - chipHeight).clamp(
+                          GmwSpacing.gutterLg,
+                          upperBound,
+                        );
+                    final desiredBottom =
+                        (screenHeight * extent) + GmwSpacing.gutterMd;
+                    final clampedBottom = desiredBottom.clamp(
+                      GmwSpacing.gutterMd,
+                      maxBottom,
+                    );
+
+                    return Positioned(
+                      left: GmwSpacing.pageMargin,
+                      bottom: clampedBottom,
+                      child: child!,
+                    );
+                  },
+                  child: const _MapAttributionChip(),
+                ),
+
+                // 4. Draggable Bottom Sheet (Layers, Offline Regions, Overview)
                 DraggableScrollableSheet(
                   controller: _sheetController,
                   initialChildSize: _initialSheetSize,
@@ -441,6 +472,145 @@ class _TabPill extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Unobtrusive bottom-left attribution badge dynamically crediting the active
+/// online or offline basemap provider and Global Mangrove Watch.
+class _MapAttributionChip extends ConsumerWidget {
+  const _MapAttributionChip();
+
+  static const _basemapConfig = BasemapConfig.fromEnvironment();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final basemap = ref.watch(mapStateProvider.select((s) => s.basemap));
+    final mosaicsEnabled = ref.watch(
+      mapStateProvider.select(
+        (s) => s.layer(GmwLayerId.monthlyMosaics).enabled,
+      ),
+    );
+    final connectivity =
+        ref.watch(connectivityStatusProvider).asData?.value ??
+        ConnectivityStatus.offline;
+    final offlineSources = ref.watch(localPackPmTilesProvider).asData?.value;
+    final hasOfflineBasemap = offlineSources?.basemap != null;
+    final hasOfflineVectorBasemap = offlineSources?.vectorBasemap != null;
+
+    final String baseCredit;
+    if (connectivity == ConnectivityStatus.online) {
+      baseCredit = switch (basemap) {
+        BasemapMode.satellite =>
+          _basemapConfig.hasMapboxToken
+              ? '© Mapbox · © OSM'
+              : 'EOxCloudless 2025 · Sentinel-2',
+        BasemapMode.light || BasemapMode.dark => '© Protomaps · © OSM',
+      };
+    } else if (basemap == BasemapMode.satellite && hasOfflineBasemap) {
+      baseCredit = 'EOxCloudless 2025 · Sentinel-2';
+    } else if ((basemap == BasemapMode.light || basemap == BasemapMode.dark) &&
+        hasOfflineVectorBasemap) {
+      baseCredit = '© Protomaps · © OSM';
+    } else {
+      baseCredit = 'Global Mangrove Watch';
+    }
+
+    final showPlanetCredit =
+        connectivity == ConnectivityStatus.online &&
+        mosaicsEnabled &&
+        _basemapConfig.hasPlanetTfoApiKey;
+    final shortCredit = showPlanetCredit
+        ? '© Planet Labs PBC · $baseCredit'
+        : baseCredit;
+
+    return Semantics(
+      button: true,
+      label: 'Map attribution: $shortCredit',
+      child: Material(
+        color: scheme.surfaceContainerLowest.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(GmwRadii.full),
+        child: InkWell(
+          key: const Key('btn_map_attribution'),
+          borderRadius: BorderRadius.circular(GmwRadii.full),
+          onTap: () => _showAttributionDialog(context),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(GmwRadii.full),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  shortCredit,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurface,
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAttributionDialog(BuildContext context) {
+    final theme = Theme.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Map Data & Attribution'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Global Mangrove Watch (GMW v4.1.12 & v4.0.23) · CC-BY-4.0',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: GmwSpacing.gutterSm),
+            Text(
+              'Online Satellite: © Mapbox, © OpenStreetMap contributors, © Maxar.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: GmwSpacing.gutterSm),
+            Text(
+              'Offline Satellite Fallback: EOxCloudless (https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025) · CC BY-NC-SA 4.0.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: GmwSpacing.gutterSm),
+            Text(
+              'Light / Dark Vector Basemaps: Protomaps (BSD-3-Clause), © OpenStreetMap contributors (ODbL-1.0), Natural Earth.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: GmwSpacing.gutterSm),
+            Text(
+              'Monthly Satellite Mosaics: Imagery © Planet Labs PBC — Planet Tropical Forest Observatory (Non-Commercial Use). https://www.planet.com',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }

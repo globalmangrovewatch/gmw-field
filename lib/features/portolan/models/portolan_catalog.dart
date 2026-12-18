@@ -158,6 +158,41 @@ class PortolanStatsAsset {
   }
 }
 
+/// Metadata for a self-hosted Protomaps vector basemap discovered in Portolan.
+@immutable
+class PortolanBasemapAsset {
+  const PortolanBasemapAsset({
+    required this.pmtilesUrl,
+    required this.updatedAt,
+    this.whiteStyleUrl,
+    this.blackStyleUrl,
+  });
+
+  final String pmtilesUrl;
+  final String updatedAt;
+  final String? whiteStyleUrl;
+  final String? blackStyleUrl;
+
+  bool get isRemote =>
+      pmtilesUrl.startsWith('https://') || pmtilesUrl.startsWith('http://');
+
+  Map<String, Object?> toJson() => {
+    'pmtilesUrl': pmtilesUrl,
+    'updatedAt': updatedAt,
+    'whiteStyleUrl': whiteStyleUrl,
+    'blackStyleUrl': blackStyleUrl,
+  };
+
+  factory PortolanBasemapAsset.fromJson(Map<String, Object?> json) {
+    return PortolanBasemapAsset(
+      pmtilesUrl: json['pmtilesUrl']! as String,
+      updatedAt: json['updatedAt'] as String? ?? '',
+      whiteStyleUrl: json['whiteStyleUrl'] as String?,
+      blackStyleUrl: json['blackStyleUrl'] as String?,
+    );
+  }
+}
+
 /// Resolved Portolan SDI v0.3.0 STAC catalog containing global PMTiles layers and stats DB.
 @immutable
 class PortolanCatalog {
@@ -168,6 +203,7 @@ class PortolanCatalog {
     required this.layers,
     this.catalogUrl,
     this.statsAsset,
+    this.basemapAsset,
     this.loadedFromCache = false,
   });
 
@@ -177,6 +213,7 @@ class PortolanCatalog {
   final String updatedAt;
   final Map<GmwLayerId, PortolanLayerAsset> layers;
   final PortolanStatsAsset? statsAsset;
+  final PortolanBasemapAsset? basemapAsset;
   final bool loadedFromCache;
 
   bool get isRemote => catalogUrl != null && catalogUrl!.isNotEmpty;
@@ -190,6 +227,7 @@ class PortolanCatalog {
       for (final entry in layers.entries) entry.key.name: entry.value.toJson(),
     },
     'statsAsset': statsAsset?.toJson(),
+    'basemapAsset': basemapAsset?.toJson(),
   };
 
   factory PortolanCatalog.fromJson(
@@ -205,6 +243,7 @@ class PortolanCatalog {
       parsedLayers[asset.layerId] = asset;
     }
     final rawStats = json['statsAsset'] as Map<String, Object?>?;
+    final rawBasemap = json['basemapAsset'] as Map<String, Object?>?;
     return PortolanCatalog(
       catalogUrl: json['catalogUrl'] as String?,
       title: json['title'] as String? ?? 'Global Mangrove Watch — Portolan SDI',
@@ -213,6 +252,9 @@ class PortolanCatalog {
       layers: parsedLayers,
       statsAsset: rawStats != null
           ? PortolanStatsAsset.fromJson(rawStats)
+          : null,
+      basemapAsset: rawBasemap != null
+          ? PortolanBasemapAsset.fromJson(rawBasemap)
           : null,
       loadedFromCache: loadedFromCache,
     );

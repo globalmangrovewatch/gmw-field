@@ -531,4 +531,75 @@ void main() {
       'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/global-tidal-marshes-2020/global-tidal-marshes-2020.pmtiles',
     );
   });
+
+  test('discovers Protomaps vector basemap PMTiles and white/black styles from catalog.json', () async {
+    final tempDir = await Directory.systemTemp.createTemp('portolan_proto_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final mockClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/PortolanData/catalog.json') {
+        return http.Response(
+          jsonEncode({
+            'type': 'Catalog',
+            'id': 'gmw-cnf',
+            'stac_version': '1.1.0',
+            'links': [
+              {'rel': 'child', 'href': './protomaps-basemap-z13/catalog.json'},
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/PortolanData/protomaps-basemap-z13/catalog.json') {
+        return http.Response(
+          jsonEncode({
+            'type': 'Catalog',
+            'id': 'protomaps-basemap-z13',
+            'updated': '2026-12-18T09:04:56Z',
+            'links': [
+              {
+                'rel': 'pmtiles',
+                'href': './protomaps_basemap_z13.pmtiles',
+                'type': 'application/vnd.pmtiles',
+              },
+              {
+                'rel': 'style',
+                'href': './styles/white.json',
+                'title': 'Protomaps White Basemap Style',
+              },
+              {
+                'rel': 'style',
+                'href': './styles/black.json',
+                'title': 'Protomaps Black Basemap Style',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final service = PortolanCatalogService(
+      httpClient: mockClient,
+      assetBundle: _DiskAssetBundle(),
+      documentsDirectoryProvider: () async => tempDir,
+    );
+    final catalog = await service.loadCatalog(
+      overrideUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+    );
+
+    expect(catalog.basemapAsset, isNotNull);
+    expect(
+      catalog.basemapAsset!.pmtilesUrl,
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/protomaps-basemap-z13/protomaps_basemap_z13.pmtiles',
+    );
+    expect(catalog.basemapAsset!.whiteStyleUrl, endsWith('/styles/white.json'));
+    expect(catalog.basemapAsset!.blackStyleUrl, endsWith('/styles/black.json'));
+  });
 }

@@ -163,6 +163,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
         GmwLayerId.deforestationAlerts,
     };
     var includeBasemap = true;
+    var includeVectorBasemap = false;
     var maxZoom = 10;
     final filterController = TextEditingController();
     var countryFilter = '';
@@ -347,7 +348,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
                         ),
                         const SizedBox(height: GmwSpacing.gutterMd),
                         Text(
-                          'Offline Basemap',
+                          'Offline Basemaps',
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -363,7 +364,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
                             style: theme.textTheme.bodyMedium,
                           ),
                           subtitle: Text(
-                            'ESRI World Imagery (z2–z${basemapEst.effectiveMaxZoom} · ~${basemapEst.estimatedMb} MB)',
+                            'EOX Sentinel-2 2025 (z2–z${basemapEst.effectiveMaxZoom} · ~${basemapEst.estimatedMb} MB)',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: scheme.primary,
                             ),
@@ -373,6 +374,34 @@ class OfflineRegionsSheet extends ConsumerWidget {
                               () => includeBasemap = checked == true,
                             );
                           },
+                        ),
+                        CheckboxListTile(
+                          key: const Key('dialog_checkbox_vector_basemap'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: includeVectorBasemap,
+                          title: Text(
+                            'Light & Dark Basemap',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          subtitle: Text(
+                            catalog?.basemapAsset?.isRemote == true
+                                ? 'Protomaps OSM vector (z0–z12 · ~3 MB)'
+                                : 'Not yet in S3 catalog',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: catalog?.basemapAsset?.isRemote == true
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          onChanged: catalog?.basemapAsset?.isRemote == true
+                              ? (checked) {
+                                  setDialogState(
+                                    () =>
+                                        includeVectorBasemap = checked == true,
+                                  );
+                                }
+                              : null,
                         ),
                         const SizedBox(height: GmwSpacing.gutterSm),
                         Text(
@@ -452,7 +481,8 @@ class OfflineRegionsSheet extends ConsumerWidget {
                     onPressed:
                         selectedYears.isEmpty &&
                             selectedOtherLayers.isEmpty &&
-                            !includeBasemap
+                            !includeBasemap &&
+                            !includeVectorBasemap
                         ? null
                         : () => Navigator.of(dialogContext).pop('download'),
                     child: const Text('Download'),
@@ -482,6 +512,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
           targetYears: Set<int>.from(selectedYears),
           targetOtherLayers: Set<GmwLayerId>.from(selectedOtherLayers),
           includeBasemap: includeBasemap,
+          includeVectorBasemap: includeVectorBasemap,
           minZoom: 2,
           maxZoom: maxZoom,
         );
@@ -752,7 +783,9 @@ class _DialogLayerCheckboxRow extends StatelessWidget {
         asset?.isRemote == true
             ? 'Global PMTiles on S3 (~${asset!.estimatedMbPerAoi} MB)'
             : isRemoteCatalog
-            ? 'Not yet in S3 catalog'
+            ? (layerId == GmwLayerId.monthlyMosaics
+                  ? 'Online streaming only (Planet TFO)'
+                  : 'Not yet in S3 catalog')
             : 'Local fixture',
         style: theme.textTheme.labelSmall?.copyWith(
           color: asset?.isRemote == true
@@ -779,6 +812,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
   late Set<int> _draftYears;
   late Set<GmwLayerId> _draftOtherLayers;
   late bool _draftIncludeBasemap;
+  late bool _draftIncludeVectorBasemap;
 
   @override
   void initState() {
@@ -788,6 +822,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
       widget.pack.downloadedNonExtentLayers,
     );
     _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
+    _draftIncludeVectorBasemap = widget.pack.hasOfflineVectorBasemap;
   }
 
   @override
@@ -805,11 +840,14 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
         oldLayers.length != newLayers.length ||
         !oldLayers.containsAll(newLayers);
     final basemapChanged =
-        oldWidget.pack.hasOfflineBasemap != widget.pack.hasOfflineBasemap;
+        oldWidget.pack.hasOfflineBasemap != widget.pack.hasOfflineBasemap ||
+        oldWidget.pack.hasOfflineVectorBasemap !=
+            widget.pack.hasOfflineVectorBasemap;
     if (yearsChanged || layersChanged || basemapChanged) {
       _draftYears = Set<int>.from(widget.pack.downloadedYears);
       _draftOtherLayers = Set<GmwLayerId>.from(newLayers);
       _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
+      _draftIncludeVectorBasemap = widget.pack.hasOfflineVectorBasemap;
     }
   }
 
@@ -820,6 +858,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
         widget.pack.downloadedNonExtentLayers,
       );
       _draftIncludeBasemap = widget.pack.hasOfflineBasemap;
+      _draftIncludeVectorBasemap = widget.pack.hasOfflineVectorBasemap;
     });
   }
 
@@ -892,7 +931,8 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
     final removesEverything =
         _draftYears.isEmpty &&
         _draftOtherLayers.isEmpty &&
-        !_draftIncludeBasemap;
+        !_draftIncludeBasemap &&
+        !_draftIncludeVectorBasemap;
     if (removesEverything) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -928,6 +968,7 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
           targetYears: Set<int>.from(_draftYears),
           targetOtherLayers: Set<GmwLayerId>.from(_draftOtherLayers),
           includeBasemap: _draftIncludeBasemap,
+          includeVectorBasemap: _draftIncludeVectorBasemap,
           minZoom: widget.pack.minZoom,
           maxZoom: widget.pack.maxZoom,
         );
@@ -964,16 +1005,23 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
     final committedYears = pack.downloadedYears;
     final committedOther = pack.downloadedNonExtentLayers;
     final committedBasemap = pack.hasOfflineBasemap;
+    final committedVectorBasemap = pack.hasOfflineVectorBasemap;
     final addBasemap = _draftIncludeBasemap && !committedBasemap;
     final removeBasemap = !_draftIncludeBasemap && committedBasemap;
+    final addVectorBasemap =
+        _draftIncludeVectorBasemap && !committedVectorBasemap;
+    final removeVectorBasemap =
+        !_draftIncludeVectorBasemap && committedVectorBasemap;
     final addCount =
         _draftYears.difference(committedYears).length +
         _draftOtherLayers.difference(committedOther).length +
-        (addBasemap ? 1 : 0);
+        (addBasemap ? 1 : 0) +
+        (addVectorBasemap ? 1 : 0);
     final removeCount =
         committedYears.difference(_draftYears).length +
         committedOther.difference(_draftOtherLayers).length +
-        (removeBasemap ? 1 : 0);
+        (removeBasemap ? 1 : 0) +
+        (removeVectorBasemap ? 1 : 0);
     final hasPendingChanges = addCount > 0 || removeCount > 0;
 
     final pendingParts = <String>[
@@ -1113,9 +1161,17 @@ class _CountryOfflineCardState extends ConsumerState<_CountryOfflineCard> {
               draftLayers: _draftOtherLayers,
               committedBasemap: committedBasemap,
               draftBasemap: _draftIncludeBasemap,
+              committedVectorBasemap: committedVectorBasemap,
+              draftVectorBasemap: _draftIncludeVectorBasemap,
               enabled: !downloadState.isDownloading,
               onToggleBasemap: () {
                 setState(() => _draftIncludeBasemap = !_draftIncludeBasemap);
+              },
+              onToggleVectorBasemap: () {
+                setState(
+                  () =>
+                      _draftIncludeVectorBasemap = !_draftIncludeVectorBasemap,
+                );
               },
               onToggleLayer: (id) {
                 setState(() {
@@ -1207,8 +1263,11 @@ class _CountryLayersChecklist extends StatelessWidget {
     required this.draftLayers,
     required this.committedBasemap,
     required this.draftBasemap,
+    required this.committedVectorBasemap,
+    required this.draftVectorBasemap,
     required this.enabled,
     required this.onToggleBasemap,
+    required this.onToggleVectorBasemap,
     required this.onToggleLayer,
   });
 
@@ -1220,8 +1279,11 @@ class _CountryLayersChecklist extends StatelessWidget {
   final Set<GmwLayerId> draftLayers;
   final bool committedBasemap;
   final bool draftBasemap;
+  final bool committedVectorBasemap;
+  final bool draftVectorBasemap;
   final bool enabled;
   final VoidCallback onToggleBasemap;
+  final VoidCallback onToggleVectorBasemap;
   final ValueChanged<GmwLayerId> onToggleLayer;
 
   @override
@@ -1247,13 +1309,44 @@ class _CountryLayersChecklist extends StatelessWidget {
       basemapStatusColor = scheme.error;
       basemapTrailing = '-${OfflinePack.formatBytes(pack.basemapBytes)}';
     } else if (committedBasemap) {
-      basemapStatus = 'Cached · ESRI World Imagery';
+      basemapStatus = 'Cached · EOX Sentinel-2 2025';
       basemapStatusColor = GmwColors.statusOffline;
       basemapTrailing = OfflinePack.formatBytes(pack.basemapBytes);
     } else {
       basemapStatus = 'Available (z2–z${basemapEst.effectiveMaxZoom})';
       basemapStatusColor = scheme.onSurfaceVariant;
       basemapTrailing = '~${basemapEst.estimatedMb} MB';
+    }
+
+    final isVectorAvailable = catalog?.basemapAsset?.isRemote == true;
+    final isVecQueuedAdd = !committedVectorBasemap && draftVectorBasemap;
+    final isVecQueuedRemove = committedVectorBasemap && !draftVectorBasemap;
+    final canToggleVector =
+        enabled && (committedVectorBasemap || isVectorAvailable);
+
+    final String vecStatus;
+    final Color vecStatusColor;
+    final String vecTrailing;
+    if (isVecQueuedAdd) {
+      vecStatus = 'Will download (z0–z12)';
+      vecStatusColor = scheme.primary;
+      vecTrailing = '~3 MB';
+    } else if (isVecQueuedRemove) {
+      vecStatus = 'Will remove';
+      vecStatusColor = scheme.error;
+      vecTrailing = '-${OfflinePack.formatBytes(pack.vectorBasemapBytes)}';
+    } else if (committedVectorBasemap) {
+      vecStatus = 'Cached · Protomaps OSM';
+      vecStatusColor = GmwColors.statusOffline;
+      vecTrailing = OfflinePack.formatBytes(pack.vectorBasemapBytes);
+    } else if (isVectorAvailable) {
+      vecStatus = 'Available on S3 (z0–z12)';
+      vecStatusColor = scheme.onSurfaceVariant;
+      vecTrailing = '~3 MB';
+    } else {
+      vecStatus = 'Not yet in S3 catalog';
+      vecStatusColor = scheme.onSurfaceVariant;
+      vecTrailing = '—';
     }
 
     return Container(
@@ -1266,7 +1359,7 @@ class _CountryLayersChecklist extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Offline Basemap', style: theme.textTheme.labelMedium),
+          Text('Offline Basemaps', style: theme.textTheme.labelMedium),
           const SizedBox(height: GmwSpacing.gutterXs),
           InkWell(
             onTap: enabled ? onToggleBasemap : null,
@@ -1325,6 +1418,64 @@ class _CountryLayersChecklist extends StatelessWidget {
               ],
             ),
           ),
+          InkWell(
+            onTap: canToggleVector ? onToggleVectorBasemap : null,
+            borderRadius: BorderRadius.circular(GmwRadii.sm),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: GmwSpacing.touchTarget,
+                  height: GmwSpacing.touchTarget,
+                  child: Checkbox(
+                    key: Key('pack_vector_basemap_${pack.id}'),
+                    value: draftVectorBasemap,
+                    activeColor: scheme.primary,
+                    onChanged: canToggleVector
+                        ? (_) => onToggleVectorBasemap()
+                        : null,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Light & Dark Basemap',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          decoration: isVecQueuedRemove
+                              ? TextDecoration.lineThrough
+                              : null,
+                          color: canToggleVector
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        vecStatus,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: vecStatusColor,
+                          fontWeight: isVecQueuedAdd || isVecQueuedRemove
+                              ? FontWeight.w700
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: GmwSpacing.gutterXs),
+                Text(
+                  vecTrailing,
+                  style: GmwTheme.monoMd(
+                    isVecQueuedRemove
+                        ? scheme.error
+                        : draftVectorBasemap
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: GmwSpacing.gutterXs),
             child: Divider(height: 1, color: scheme.outlineVariant),
@@ -1365,7 +1516,9 @@ class _CountryLayersChecklist extends StatelessWidget {
                     pack.layerFileBytes[id] ?? 0,
                   );
                 } else if (!canToggle && isRemoteCatalog) {
-                  statusText = 'Not yet in S3 catalog';
+                  statusText = id == GmwLayerId.monthlyMosaics
+                      ? 'Online streaming only (Planet TFO)'
+                      : 'Not yet in S3 catalog';
                   statusColor = scheme.onSurfaceVariant;
                   trailingText = '—';
                 } else {
