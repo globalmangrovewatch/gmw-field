@@ -146,7 +146,21 @@ void main() {
         isFalse,
       );
 
-      // 4. Switch to Offline Regions view via the Offline Regions FAB.
+      // 4. Verify Tidal Marshes is last by default with its Ocean Blue legend.
+      expect(
+        container.read(mapStateProvider).layerOrder.last,
+        GmwLayerId.tidalMarshes,
+      );
+      final marshesSwitchFinder = find.byKey(
+        const Key('layer_toggle_tidalMarshes'),
+      );
+      await tester.ensureVisible(marshesSwitchFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(marshesSwitchFinder).value, isFalse);
+      expect(find.text('Tidal Marshes'), findsOneWidget);
+      expect(find.text('Tidal marsh habitat (10m, 2020)'), findsOneWidget);
+
+      // 5. Switch to Offline Regions view via the Offline Regions FAB.
       await tester.tap(find.byKey(const Key('fab_offline_regions')));
       await tester.pumpAndSettle();
       expect(find.text('Offline Regions'), findsOneWidget);

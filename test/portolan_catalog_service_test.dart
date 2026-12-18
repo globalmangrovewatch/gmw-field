@@ -406,4 +406,129 @@ void main() {
     expect(fetchedPaths.any((p) => p.contains('year=1985.json')), isFalse);
     expect(fetchedPaths.any((p) => p.contains('year=2020.json')), isFalse);
   });
+
+  test('discovers raster PMTiles URLs from styles/default.json for yearsSinceLoss, mangroveAge2025, and tidalMarshes', () async {
+    final tempDir = await Directory.systemTemp.createTemp('portolan_raster_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final mockClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/PortolanData/catalog.json') {
+        return http.Response(
+          jsonEncode({
+            'type': 'Catalog',
+            'id': 'gmw-cnf',
+            'stac_version': '1.1.0',
+            'stac_extensions': [
+              'https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json',
+            ],
+            'links': [
+              {
+                'rel': 'child',
+                'href': './gmw-v4112-mangrove-age-2025/collection.json',
+              },
+              {
+                'rel': 'child',
+                'href': './gmw-v4112-years-since-mangrove-loss-2025/collection.json',
+              },
+              {
+                'rel': 'child',
+                'href': './global-tidal-marshes-2020/collection.json',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+
+      for (final id in [
+        'gmw-v4112-mangrove-age-2025',
+        'gmw-v4112-years-since-mangrove-loss-2025',
+        'global-tidal-marshes-2020',
+      ]) {
+        if (path == '/PortolanData/$id/collection.json') {
+          return http.Response(
+            jsonEncode({
+              'type': 'Collection',
+              'id': id,
+              'title': id,
+              'updated': '2026-12-16T14:22:00Z',
+              'assets': {
+                'overview': {
+                  'href': './overview.tif',
+                  'type': 'image/tiff; application=geotiff; profile=cloud-optimized',
+                },
+                'style-default': {
+                  'href': './styles/default.json',
+                  'type': 'application/vnd.mapbox.style+json',
+                  'roles': ['style', 'default'],
+                },
+              },
+            }),
+            200,
+          );
+        }
+        if (path == '/PortolanData/$id/styles/default.json') {
+          return http.Response(
+            jsonEncode({
+              'version': 8,
+              'sources': {
+                'data': {
+                  'type': 'raster',
+                  'url': 'pmtiles://../$id.pmtiles',
+                  'tileSize': 256,
+                  'minzoom': 0,
+                  'maxzoom': 12,
+                },
+              },
+              'layers': [
+                {'id': '$id-raster', 'type': 'raster', 'source': 'data'},
+              ],
+            }),
+            200,
+          );
+        }
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final service = PortolanCatalogService(
+      httpClient: mockClient,
+      assetBundle: _DiskAssetBundle(),
+      documentsDirectoryProvider: () async => tempDir,
+    );
+
+    final catalog = await service.loadCatalog(
+      overrideUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+    );
+
+    final age = catalog.layers[GmwLayerId.mangroveAge2025];
+    final loss = catalog.layers[GmwLayerId.yearsSinceLoss];
+    final marshes = catalog.layers[GmwLayerId.tidalMarshes];
+
+    expect(age, isNotNull);
+    expect(age!.tileType, PortolanTileType.raster);
+    expect(
+      age.pmtilesUrl,
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-mangrove-age-2025/gmw-v4112-mangrove-age-2025.pmtiles',
+    );
+
+    expect(loss, isNotNull);
+    expect(loss!.tileType, PortolanTileType.raster);
+    expect(
+      loss.pmtilesUrl,
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-years-since-mangrove-loss-2025/gmw-v4112-years-since-mangrove-loss-2025.pmtiles',
+    );
+
+    expect(marshes, isNotNull);
+    expect(marshes!.tileType, PortolanTileType.raster);
+    expect(
+      marshes.pmtilesUrl,
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/global-tidal-marshes-2020/global-tidal-marshes-2020.pmtiles',
+    );
+  });
 }

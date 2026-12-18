@@ -499,6 +499,16 @@ class _LayerLegend extends StatelessWidget {
           Text('4.7m tropical optical mosaic', style: labelStyle),
         ],
       ),
+      GmwLayerId.tidalMarshes => Row(
+        children: [
+          _pillSwatch(
+            color: GmwColors.brandOcean,
+            borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
+          ),
+          const SizedBox(width: GmwSpacing.gutterSm),
+          Text('Tidal marsh habitat (10m, 2020)', style: labelStyle),
+        ],
+      ),
     };
   }
 

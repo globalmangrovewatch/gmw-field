@@ -705,4 +705,135 @@ void main() {
       contains('World_Light_Gray_Base'),
     );
   });
+
+  test('builds raster PMTiles layers with nearest resampling for yearsSinceLoss, mangroveAge2025, and hue-shifted tidalMarshes (online & offline)', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const remoteCatalog = PortolanCatalog(
+      catalogUrl: 'https://example.org/PortolanData/catalog.json',
+      title: 'GMW',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-18T00:00:00Z',
+      layers: {
+        GmwLayerId.mangroveAge2025: PortolanLayerAsset(
+          layerId: GmwLayerId.mangroveAge2025,
+          title: 'Mangrove Age 2025',
+          tileType: PortolanTileType.raster,
+          pmtilesUrl: 'https://example.org/age.pmtiles',
+          updatedAt: '2026-12-18T00:00:00Z',
+          estimatedMbPerAoi: 16,
+        ),
+        GmwLayerId.yearsSinceLoss: PortolanLayerAsset(
+          layerId: GmwLayerId.yearsSinceLoss,
+          title: 'Years Since Loss',
+          tileType: PortolanTileType.raster,
+          pmtilesUrl: 'https://example.org/loss.pmtiles',
+          updatedAt: '2026-12-18T00:00:00Z',
+          estimatedMbPerAoi: 16,
+        ),
+        GmwLayerId.tidalMarshes: PortolanLayerAsset(
+          layerId: GmwLayerId.tidalMarshes,
+          title: 'Tidal Marshes',
+          tileType: PortolanTileType.raster,
+          pmtilesUrl: 'https://example.org/marshes.pmtiles',
+          updatedAt: '2026-12-18T00:00:00Z',
+          estimatedMbPerAoi: 16,
+        ),
+      },
+    );
+
+    container.read(mapStateProvider.notifier)
+      ..toggleLayer(GmwLayerId.yearsSinceLoss)
+      ..toggleLayer(GmwLayerId.tidalMarshes);
+
+    final onlineStyle = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: remoteCatalog,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+
+    final sources = onlineStyle['sources']! as Map<String, Object?>;
+    expect(
+      (sources[MapStyleBuilder.yearsSinceLossSourceId]!
+          as Map<String, Object?>)['type'],
+      'raster',
+    );
+    expect(
+      (sources[MapStyleBuilder.tidalMarshesSourceId]!
+          as Map<String, Object?>)['url'],
+      'pmtiles://https://example.org/marshes.pmtiles',
+    );
+
+    final layers = (onlineStyle['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    final lossLayer = layers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.yearsSinceLossFillLayerId,
+    );
+    final ageLayer = layers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.age2025FillLayerId,
+    );
+    final marshLayer = layers.firstWhere(
+      (l) => l['id'] == MapStyleBuilder.tidalMarshesLayerId,
+    );
+
+    expect(lossLayer['type'], 'raster');
+    expect(
+      (lossLayer['paint']! as Map<String, Object?>)['raster-resampling'],
+      'nearest',
+    );
+    expect(ageLayer['type'], 'raster');
+    expect(
+      (ageLayer['paint']! as Map<String, Object?>)['raster-resampling'],
+      'nearest',
+    );
+    expect(marshLayer['type'], 'raster');
+    final marshPaint = marshLayer['paint']! as Map<String, Object?>;
+    expect(marshPaint['raster-resampling'], 'nearest');
+    expect(marshPaint['raster-hue-rotate'], 120.0);
+
+    // Offline without remote catalog: local raster packs still resolve as raster!
+    const offlineRasterSources = ResolvedOfflineSources(
+      layers: {
+        GmwLayerId.yearsSinceLoss: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/yearsSinceLoss.pmtiles',
+        ),
+        GmwLayerId.tidalMarshes: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/tidalMarshes.pmtiles',
+        ),
+      },
+    );
+    final offlineStyle = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        offlineSources: offlineRasterSources,
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    final offlineSourcesMap = offlineStyle['sources']! as Map<String, Object?>;
+    expect(
+      (offlineSourcesMap[MapStyleBuilder.yearsSinceLossSourceId]!
+          as Map<String, Object?>)['type'],
+      'raster',
+    );
+    expect(
+      (offlineSourcesMap[MapStyleBuilder.tidalMarshesSourceId]!
+          as Map<String, Object?>)['type'],
+      'raster',
+    );
+  });
 }

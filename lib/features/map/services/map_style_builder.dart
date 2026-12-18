@@ -6,6 +6,7 @@ import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
+import 'package:gmw_mobile/features/portolan/services/portolan_catalog_service.dart';
 
 /// Builds a 100% offline-safe MapLibre Style v8 JSON document with strictly
 /// separated basemap and Global Mangrove Watch overlay sources/layers.
@@ -31,6 +32,7 @@ class MapStyleBuilder {
   static const String yearsSinceLossSourceId = 'gmw_years_since_loss';
   static const String alertsSourceId = 'gmw_alerts';
   static const String mosaicsSourceId = 'gmw_mosaics';
+  static const String tidalMarshesSourceId = 'gmw_tidal_marshes';
   static const String userLocationSourceId = 'gmw_user_location';
 
   static const String extentFillLayerId = 'gmw-extent-fill';
@@ -42,6 +44,7 @@ class MapStyleBuilder {
   static const String yearsSinceLossFillLayerId = 'gmw-years-since-loss-fill';
   static const String alertsCircleLayerId = 'gmw-alerts-circle';
   static const String mosaicsOverlayLayerId = 'gmw-mosaics-overlay';
+  static const String tidalMarshesLayerId = 'gmw-tidal-marshes-raster';
 
   /// Generates a complete MapLibre Style v8 JSON string.
   String buildStyleJson(
@@ -115,7 +118,9 @@ class MapStyleBuilder {
         if (localLayer != null) {
           return _ResolvedSource(
             pmtilesUri: localLayer.uri,
-            tileType: rawAsset?.tileType ?? PortolanTileType.vector,
+            tileType:
+                rawAsset?.tileType ??
+                PortolanCatalogService.defaultTileTypeFor(id),
             sourceLayer:
                 localLayer.sourceLayer ??
                 rawAsset?.sourceLayer ??
@@ -126,7 +131,9 @@ class MapStyleBuilder {
         if (legacyUri != null) {
           return _ResolvedSource(
             pmtilesUri: legacyUri,
-            tileType: rawAsset?.tileType ?? PortolanTileType.vector,
+            tileType:
+                rawAsset?.tileType ??
+                PortolanCatalogService.defaultTileTypeFor(id),
             sourceLayer: rawAsset?.sourceLayer ?? catalog.pmtilesSourceLayer,
           );
         }
@@ -148,6 +155,7 @@ class MapStyleBuilder {
     final yearsLossSrc = resolveSource(GmwLayerId.yearsSinceLoss);
     final alertsSrc = resolveSource(GmwLayerId.deforestationAlerts);
     final mosaicsSrc = resolveSource(GmwLayerId.monthlyMosaics);
+    final tidalMarshesSrc = resolveSource(GmwLayerId.tidalMarshes);
 
     final sources = <String, Object?>{
       basemapSourceId: {
@@ -183,6 +191,9 @@ class MapStyleBuilder {
     }
     if (mosaicsSrc.isPmTiles) {
       sources[mosaicsSourceId] = mosaicsSrc.toMapLibreSource();
+    }
+    if (tidalMarshesSrc.isPmTiles) {
+      sources[tidalMarshesSourceId] = tidalMarshesSrc.toMapLibreSource();
     }
     if (connectivity == ConnectivityStatus.online) {
       final (String tileUrl, int maxZoom) = switch (state.basemap) {
@@ -402,6 +413,7 @@ class MapStyleBuilder {
                 sourceId: age2025SourceId,
                 visibility: visibility,
                 opacity: config.opacity,
+                resampling: 'nearest',
               ),
             );
           } else {
@@ -448,6 +460,7 @@ class MapStyleBuilder {
                 sourceId: yearsSinceLossSourceId,
                 visibility: visibility,
                 opacity: config.opacity,
+                resampling: 'nearest',
               ),
             );
           } else {
@@ -624,6 +637,24 @@ class MapStyleBuilder {
               },
             });
           }
+
+        case GmwLayerId.tidalMarshes:
+          if (tidalMarshesSrc.isPmTiles) {
+            layers.add(
+              _rasterLayer(
+                id: tidalMarshesLayerId,
+                sourceId: tidalMarshesSourceId,
+                visibility: visibility,
+                opacity: config.opacity,
+                resampling: 'nearest',
+                // Shift paletted marsh green (#6AA84F) to Ocean Blue (#12689B)
+                // so tidal marshes are visually distinct from mangrove layers.
+                hueRotate: 120.0,
+                saturation: 0.35,
+                brightnessMax: 0.85,
+              ),
+            );
+          }
       }
     }
 
@@ -667,13 +698,23 @@ class MapStyleBuilder {
     required String sourceId,
     required String visibility,
     required double opacity,
+    String? resampling,
+    double? hueRotate,
+    double? saturation,
+    double? brightnessMax,
   }) {
     return {
       'id': id,
       'type': 'raster',
       'source': sourceId,
       'layout': {'visibility': visibility},
-      'paint': {'raster-opacity': _roundOpacity(opacity)},
+      'paint': {
+        'raster-opacity': _roundOpacity(opacity),
+        'raster-resampling': ?resampling,
+        'raster-hue-rotate': ?hueRotate,
+        'raster-saturation': ?saturation,
+        'raster-brightness-max': ?brightnessMax,
+      },
     };
   }
 

@@ -751,6 +751,7 @@ class OfflinePackManager {
       GmwLayerId.yearsSinceLoss => 'Years since mangrove loss (2025)',
       GmwLayerId.deforestationAlerts => 'Deforestation Alerts',
       GmwLayerId.monthlyMosaics => 'Monthly Satellite Mosaics',
+      GmwLayerId.tidalMarshes => 'Tidal Marshes',
     };
   }
 

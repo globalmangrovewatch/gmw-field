@@ -14,6 +14,7 @@ enum GmwLayerId {
   yearsSinceLoss,
   deforestationAlerts,
   monthlyMosaics,
+  tidalMarshes,
 }
 
 /// Active tab inside the draggable bottom sheet.

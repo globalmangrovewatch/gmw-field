@@ -306,6 +306,40 @@ class _LayerStatCard extends ConsumerWidget {
           ],
         ),
       ),
+      GmwLayerId.tidalMarshes => Container(
+        padding: const EdgeInsets.all(GmwSpacing.gutterLg),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(GmwRadii.lg),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tidal Marshes', style: theme.textTheme.titleMedium),
+                  Text(
+                    'Global 10m extent (2020)',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '10m',
+              style: GmwTheme.monoMd(
+                GmwColors.brandOcean,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     };
   }
 }

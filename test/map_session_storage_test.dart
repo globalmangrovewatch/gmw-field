@@ -48,6 +48,9 @@ void main() {
     expect(state.activeAoi.lat, closeTo(22.1, 1e-6));
     expect(state.activeAoi.defaultZoom, closeTo(7.5, 1e-6));
     expect(state.savedCamera, isNull);
+    for (final id in GmwLayerId.values) {
+      expect(state.layer(id).opacity, 1.0);
+    }
   });
 
   test('persists and restores active AOI, camera/bbox, basemap, tab, layer order, toggles, opacities, periods, and expanded offline cards', () async {
@@ -181,5 +184,37 @@ void main() {
       documentsDirectoryProvider: () async => tempDir,
     );
     expect(await storage.load(), isNull);
+  });
+
+  test('appends newly added tidalMarshes layer last and disabled when restoring older sessions', () {
+    const legacySession = PersistedAppSession(
+      activeAoi: _ecuadorAoi,
+      basemap: BasemapMode.satellite,
+      activeSheetTab: MapSheetTab.layers,
+      layerOrder: [
+        GmwLayerId.deforestationAlerts,
+        GmwLayerId.mangroveExtent,
+        GmwLayerId.mangroveExtent2020,
+        GmwLayerId.mangroveChange,
+        GmwLayerId.mangroveAge2025,
+        GmwLayerId.yearsSinceLoss,
+        GmwLayerId.monthlyMosaics,
+      ],
+      layers: {
+        GmwLayerId.mangroveExtent: PersistedLayerState(
+          enabled: true,
+          opacity: 0.75,
+        ),
+      },
+    );
+
+    final container = ProviderContainer(
+      overrides: [initialAppSessionProvider.overrideWithValue(legacySession)],
+    );
+    addTearDown(container.dispose);
+
+    final state = container.read(mapStateProvider);
+    expect(state.layerOrder.last, GmwLayerId.tidalMarshes);
+    expect(state.layer(GmwLayerId.tidalMarshes).enabled, isFalse);
   });
 }

@@ -52,6 +52,7 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveAge2025,
         GmwLayerId.yearsSinceLoss,
         GmwLayerId.monthlyMosaics,
+        GmwLayerId.tidalMarshes,
       ],
       layers: {
         GmwLayerId.mangroveExtent: const MapLayerConfig(
@@ -59,7 +60,7 @@ class MapStateNotifier extends Notifier<MapState> {
           title: 'Mangrove Extent',
           subtitle: '30m (1985–2025)',
           enabled: true,
-          opacity: 0.75,
+          opacity: 1.0,
           primaryPeriodTitle: 'Extent Year',
           primaryPeriodValue: '2025 (Latest)',
           availablePrimaryPeriods: [
@@ -111,14 +112,14 @@ class MapStateNotifier extends Notifier<MapState> {
           title: 'Mangrove Extent 2020',
           subtitle: 'High-res 10m baseline',
           enabled: false,
-          opacity: 0.75,
+          opacity: 1.0,
         ),
         GmwLayerId.mangroveChange: const MapLayerConfig(
           id: GmwLayerId.mangroveChange,
           title: 'Mangrove Net Change',
           subtitle: 'Habitat trajectory',
           enabled: false,
-          opacity: 0.70,
+          opacity: 1.0,
           primaryPeriodTitle: 'Start Year',
           primaryPeriodValue: '2015',
           availablePrimaryPeriods: [
@@ -213,14 +214,14 @@ class MapStateNotifier extends Notifier<MapState> {
           title: 'Mangrove Age in 2025',
           subtitle: 'Stand age distribution',
           enabled: false,
-          opacity: 0.80,
+          opacity: 1.0,
         ),
         GmwLayerId.yearsSinceLoss: const MapLayerConfig(
           id: GmwLayerId.yearsSinceLoss,
           title: 'Years since mangrove loss (2025)',
           subtitle: 'Time since loss event',
           enabled: false,
-          opacity: 0.80,
+          opacity: 1.0,
         ),
         GmwLayerId.deforestationAlerts: MapLayerConfig(
           id: GmwLayerId.deforestationAlerts,
@@ -240,13 +241,20 @@ class MapStateNotifier extends Notifier<MapState> {
           title: 'Monthly Satellite Mosaics',
           subtitle: 'Planet-NICFI mosaic',
           enabled: true,
-          opacity: 0.90,
+          opacity: 1.0,
           primaryPeriodTitle: 'Reference Month',
           primaryPeriodValue: 'Oct 2026',
           availablePrimaryPeriods: ['Oct 2026', 'Sep 2026', 'Jun 2026'],
           secondaryPeriodTitle: 'Target Month',
           secondaryPeriodValue: 'Nov 2026',
           availableSecondaryPeriods: ['Nov 2026', 'Oct 2026', 'Aug 2026'],
+        ),
+        GmwLayerId.tidalMarshes: const MapLayerConfig(
+          id: GmwLayerId.tidalMarshes,
+          title: 'Tidal Marshes',
+          subtitle: 'Global 10m extent (2020)',
+          enabled: false,
+          opacity: 1.0,
         ),
       },
     );

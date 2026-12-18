@@ -116,7 +116,7 @@ class PortolanCatalogService {
       final childUri = catalogUri.resolve(href);
       try {
         final childJson = await _fetchJson(childUri);
-        final discoveredSourceLayer = await _discoverSourceLayerFromStyle(
+        final discoveredStyle = await _discoverStyleMetadata(
           stacObj: childJson,
           baseUri: childUri,
         );
@@ -130,7 +130,7 @@ class PortolanCatalogService {
           baseUri: childUri,
           layersOut: layers,
           onStatsFound: (stats) => statsAsset ??= stats,
-          discoveredSourceLayer: discoveredSourceLayer,
+          discoveredStyle: discoveredStyle,
           childLinks: childLinks,
         );
         final collectionProducedPmTiles = layers.length > layerCountBefore;
@@ -154,7 +154,7 @@ class PortolanCatalogService {
                   fallbackCollectionId: childJson['id'] as String?,
                   layersOut: layers,
                   onStatsFound: (stats) => statsAsset ??= stats,
-                  discoveredSourceLayer: discoveredSourceLayer,
+                  discoveredStyle: discoveredStyle,
                 );
               } catch (_) {
                 // Skip unreachable individual items gracefully.
@@ -191,12 +191,17 @@ class PortolanCatalogService {
     return '0.3.0';
   }
 
-  Future<String?> _discoverSourceLayerFromStyle({
+  Future<
+    ({String? sourceLayer, String? pmtilesUrl, PortolanTileType? tileType})
+  >
+  _discoverStyleMetadata({
     required Map<String, Object?> stacObj,
     required Uri baseUri,
   }) async {
     final assets = stacObj['assets'] as Map<String, Object?>?;
-    if (assets == null || assets.isEmpty) return null;
+    if (assets == null || assets.isEmpty) {
+      return (sourceLayer: null, pmtilesUrl: null, tileType: null);
+    }
 
     String? styleHref;
     for (final entry in assets.entries) {
@@ -216,22 +221,59 @@ class PortolanCatalogService {
         break;
       }
     }
-    if (styleHref == null) return null;
+    if (styleHref == null) {
+      return (sourceLayer: null, pmtilesUrl: null, tileType: null);
+    }
 
     try {
-      final styleJson = await _fetchJson(baseUri.resolve(styleHref));
+      final styleUri = baseUri.resolve(styleHref);
+      final styleJson = await _fetchJson(styleUri);
+
+      String? discoveredSourceLayer;
       final layers = (styleJson['layers'] as List<Object?>? ?? const [])
           .whereType<Map<String, Object?>>();
       for (final layer in layers) {
         final sourceLayer = layer['source-layer'] as String?;
         if (sourceLayer != null && sourceLayer.isNotEmpty) {
-          return sourceLayer;
+          discoveredSourceLayer = sourceLayer;
+          break;
         }
       }
+
+      String? discoveredPmTilesUrl;
+      PortolanTileType? discoveredTileType;
+      final sources = styleJson['sources'];
+      if (sources is Map<String, Object?>) {
+        for (final value in sources.values) {
+          if (value is! Map<String, Object?>) continue;
+          final rawUrl = value['url'] as String?;
+          if (rawUrl == null || rawUrl.isEmpty) continue;
+          final isPmTiles =
+              rawUrl.startsWith('pmtiles://') || rawUrl.endsWith('.pmtiles');
+          if (!isPmTiles) continue;
+          final stripped = rawUrl.startsWith('pmtiles://')
+              ? rawUrl.substring('pmtiles://'.length)
+              : rawUrl;
+          discoveredPmTilesUrl = _resolveHref(stripped, styleUri);
+          final sourceType = (value['type'] as String? ?? '').toLowerCase();
+          if (sourceType == 'raster') {
+            discoveredTileType = PortolanTileType.raster;
+          } else if (sourceType == 'vector') {
+            discoveredTileType = PortolanTileType.vector;
+          }
+          break;
+        }
+      }
+
+      return (
+        sourceLayer: discoveredSourceLayer,
+        pmtilesUrl: discoveredPmTilesUrl,
+        tileType: discoveredTileType,
+      );
     } catch (_) {
-      // Best-effort style inspection; fall back to filename stem.
+      // Best-effort style inspection; fall back to direct assets or filename stem.
+      return (sourceLayer: null, pmtilesUrl: null, tileType: null);
     }
-    return null;
   }
 
   Future<PortolanCatalog> _loadBundledFixtureCatalog() async {
@@ -278,7 +320,8 @@ class PortolanCatalogService {
     required Map<GmwLayerId, PortolanLayerAsset> layersOut,
     required void Function(PortolanStatsAsset stats) onStatsFound,
     String? fallbackCollectionId,
-    String? discoveredSourceLayer,
+    ({String? sourceLayer, String? pmtilesUrl, PortolanTileType? tileType})?
+    discoveredStyle,
     List<Map<String, Object?>> childLinks = const [],
   }) {
     final assets = stacObj['assets'] as Map<String, Object?>?;
@@ -301,6 +344,7 @@ class PortolanCatalogService {
     String? sqliteUrl;
     String? parquetUrl;
     String statsUpdated = objUpdated;
+    var extractedPmTiles = false;
 
     for (final entry in assets.entries) {
       final asset = entry.value;
@@ -345,7 +389,7 @@ class PortolanCatalogService {
         final tileType = switch (tileTypeStr) {
           'raster' => PortolanTileType.raster,
           'vector' => PortolanTileType.vector,
-          _ => _defaultTileTypeFor(layerId),
+          _ => discoveredStyle?.tileType ?? defaultTileTypeFor(layerId),
         };
 
         final isRemoteHref =
@@ -354,7 +398,7 @@ class PortolanCatalogService {
         final stemFallback = _inferSourceLayerStem(resolvedHref);
         final resolvedSourceLayer =
             asset['gmw:source_layer'] as String? ??
-            discoveredSourceLayer ??
+            discoveredStyle?.sourceLayer ??
             stemFallback;
 
         final yearlyUrls = <int, String>{};
@@ -397,6 +441,34 @@ class PortolanCatalogService {
               (asset['gmw:estimated_mb_per_aoi'] as num?)?.toInt() ?? 16,
           yearlyPmtilesUrls: yearlyUrls,
           yearlySourceLayers: yearlyLayers,
+        );
+        extractedPmTiles = true;
+      }
+    }
+
+    // 3. Portolan v0.3.0 raster collections expose their PMTiles archive inside
+    // `styles/default.json` rather than directly in `collection.json["assets"]`.
+    final stylePmTilesUrl = discoveredStyle?.pmtilesUrl;
+    if (!extractedPmTiles &&
+        stylePmTilesUrl != null &&
+        stylePmTilesUrl.isNotEmpty) {
+      final layerId = _resolveLayerId(objLayerHint ?? '');
+      if (layerId != null) {
+        final isRemoteHref =
+            stylePmTilesUrl.startsWith('https://') ||
+            stylePmTilesUrl.startsWith('http://');
+        layersOut[layerId] = PortolanLayerAsset(
+          layerId: layerId,
+          title: stacObj['title'] as String? ?? objId ?? layerId.name,
+          tileType: discoveredStyle?.tileType ?? defaultTileTypeFor(layerId),
+          pmtilesUrl: isRemoteHref ? stylePmTilesUrl : null,
+          sourceLayer:
+              discoveredStyle?.sourceLayer ??
+              _inferSourceLayerStem(stylePmTilesUrl),
+          updatedAt: objUpdated,
+          temporalStart: temporalStart,
+          temporalEnd: temporalEnd,
+          estimatedMbPerAoi: 16,
         );
       }
     }
@@ -480,12 +552,17 @@ class PortolanCatalogService {
     'monthlymosaics': GmwLayerId.monthlyMosaics,
     'mosaics': GmwLayerId.monthlyMosaics,
     'planetnicfi': GmwLayerId.monthlyMosaics,
+    'globaltidalmarshes2020': GmwLayerId.tidalMarshes,
+    'tidalmarshes': GmwLayerId.tidalMarshes,
+    'tidalmarshes2020': GmwLayerId.tidalMarshes,
+    'saltmarsh': GmwLayerId.tidalMarshes,
   };
 
-  static PortolanTileType _defaultTileTypeFor(GmwLayerId id) {
+  static PortolanTileType defaultTileTypeFor(GmwLayerId id) {
     return switch (id) {
       GmwLayerId.mangroveAge2025 ||
       GmwLayerId.yearsSinceLoss ||
+      GmwLayerId.tidalMarshes ||
       GmwLayerId.monthlyMosaics => PortolanTileType.raster,
       _ => PortolanTileType.vector,
     };

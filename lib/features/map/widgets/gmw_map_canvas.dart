@@ -413,6 +413,13 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         config: state.layer(GmwLayerId.monthlyMosaics),
         fillMultiplier: 0.14,
       );
+
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.tidalMarshesLayerId,
+        config: state.layer(GmwLayerId.tidalMarshes),
+        fillMultiplier: 1.0,
+      );
     });
   }
 
