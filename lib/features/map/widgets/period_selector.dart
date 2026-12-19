@@ -109,6 +109,7 @@ class GmwSinglePeriodSelector extends StatelessWidget {
     required this.value,
     required this.items,
     required this.onChanged,
+    this.stacked = false,
   });
 
   final Key? dropdownKey;
@@ -116,24 +117,49 @@ class GmwSinglePeriodSelector extends StatelessWidget {
   final String value;
   final List<String> items;
   final ValueChanged<String> onChanged;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final labelStyle = theme.textTheme.labelMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+
+    if (stacked) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: labelStyle),
+                const SizedBox(height: GmwSpacing.gutterXs),
+                GmwPeriodDropdown(
+                  key: dropdownKey,
+                  value: value,
+                  items: items,
+                  isExpanded: true,
+                  onChanged: onChanged,
+                ),
+              ],
+            ),
+          ),
+          // Matches GmwPeriodRangeSelector's centered 16px arrow icon +
+          // horizontal gutterXs padding so the dropdown width is identical.
+          const SizedBox(width: 16 + GmwSpacing.gutterXs * 2),
+          const Expanded(child: SizedBox.shrink()),
+        ],
+      );
+    }
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Flexible(
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+        Flexible(child: Text(label, style: labelStyle)),
         const SizedBox(width: GmwSpacing.gutterSm),
         GmwPeriodDropdown(
           key: dropdownKey,

@@ -13,6 +13,10 @@ import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Center gap matching [GmwPeriodRangeSelector]'s 16px arrow icon plus
+/// `gutterXs` horizontal padding so all 2-column boxes align pixel-for-pixel.
+const double _twoColumnGap = 16 + GmwSpacing.gutterXs * 2;
+
 /// Region statistics panel backed by `gmw_stats.sqlite` (year/period-reactive)
 /// and dynamically filtered & ordered by the active Layers state.
 class RegionOverviewPanel extends ConsumerStatefulWidget {
@@ -166,7 +170,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'High-res 10m baseline',
+                    'GMW v4.0.23 (10m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -208,7 +212,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'Planet TFO · ${config.primaryPeriodValue ?? 'Latest'} · © Planet Labs PBC',
+                    'Planet TFO (4.77m) · © Planet Labs PBC',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -251,7 +255,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'Median stand age (1–40+ yrs)',
+                    'GMW v4.1.12 (30m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -288,7 +292,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'Median time since disturbance',
+                    'GMW v4.1.12 (30m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -322,7 +326,7 @@ class _LayerStatCard extends ConsumerWidget {
                 children: [
                   Text('Tidal Marshes', style: theme.textTheme.titleMedium),
                   Text(
-                    'Global 10m extent (2020)',
+                    'Global Tidal Marshes (10m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -388,10 +392,6 @@ class _AlertsAgeCard extends ConsumerWidget {
     final currentEnd = endPeriods.contains(config.secondaryPeriodValue)
         ? config.secondaryPeriodValue!
         : (endPeriods.isNotEmpty ? endPeriods.first : '');
-    final periodPrefix =
-        config.primaryPeriodValue != null && config.secondaryPeriodValue != null
-        ? '${config.primaryPeriodValue}–${config.secondaryPeriodValue} · '
-        : '';
 
     return Container(
       padding: const EdgeInsets.all(GmwSpacing.gutterLg),
@@ -416,7 +416,7 @@ class _AlertsAgeCard extends ConsumerWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                     Text(
-                      '${periodPrefix}Monthly detections',
+                      'GMW Alerts (20m)',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -482,31 +482,36 @@ class _AlertsAgeCard extends ConsumerWidget {
             series: series,
           ),
           const SizedBox(height: GmwSpacing.gutterSm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var i = 0; i < ageLabels.length; i++)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: ageColors[i],
-                        shape: BoxShape.circle,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: GmwSpacing.gutterXs,
+              runSpacing: GmwSpacing.gutterXs,
+              children: [
+                for (var i = 0; i < ageLabels.length; i++)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: ageColors[i],
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      ageLabels[i],
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                      const SizedBox(width: 4),
+                      Text(
+                        ageLabels[i],
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-            ],
+                    ],
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -812,9 +817,7 @@ class _ExtentStatCard extends ConsumerWidget {
     final notifier = ref.read(mapStateProvider.notifier);
     final currentYearValue = config.primaryPeriodValue ?? '2025 (Latest)';
     final periods = config.availablePrimaryPeriods;
-    final deltaColor = (stats?.extentDeltaPct ?? 0) >= 0
-        ? scheme.primary
-        : scheme.error;
+    final extentValue = stats?.formattedExtent ?? aoi.extentLabel;
 
     return Container(
       padding: const EdgeInsets.all(GmwSpacing.gutterLg),
@@ -829,45 +832,152 @@ class _ExtentStatCard extends ConsumerWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('Mangrove Extent', style: theme.textTheme.titleMedium),
               Text(
-                'Mangrove Extent (${stats?.extentYear ?? currentYearValue.split(' ').first})',
-                style: theme.textTheme.titleMedium,
-              ),
-              Text(
-                stats != null
-                    ? 'GMW v4.1.12 (30m) · ${stats!.formattedExtentDeltaVs1985}'
-                    : '30m resolution',
+                'GMW v4.1.12 (30m)',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: stats != null ? deltaColor : scheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
-          if (periods.isNotEmpty) ...[
-            const SizedBox(height: GmwSpacing.gutterSm),
-            GmwSinglePeriodSelector(
-              dropdownKey: const Key('stats_extent_year_dropdown'),
-              label: config.primaryPeriodTitle ?? 'Extent Year',
-              value: periods.contains(currentYearValue)
-                  ? currentYearValue
-                  : periods.first,
-              items: periods,
-              onChanged: (next) => notifier.setLayerPrimaryPeriod(
-                GmwLayerId.mangroveExtent,
-                next,
+          const SizedBox(height: GmwSpacing.gutterMd),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (periods.isNotEmpty) ...[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Year',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: GmwSpacing.gutterXs),
+                      GmwPeriodDropdown(
+                        key: const Key('stats_extent_year_dropdown'),
+                        value: periods.contains(currentYearValue)
+                            ? currentYearValue
+                            : periods.first,
+                        items: periods,
+                        isExpanded: true,
+                        onChanged: (next) => notifier.setLayerPrimaryPeriod(
+                          GmwLayerId.mangroveExtent,
+                          next,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: _twoColumnGap),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mangrove Extent',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: GmwSpacing.gutterXs),
+                    Container(
+                      key: const Key('stats_extent_value_box'),
+                      // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
+                      constraints: const BoxConstraints(
+                        minHeight: GmwSpacing.touchTarget + 2,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GmwSpacing.gutterMd,
+                        vertical: GmwSpacing.gutterSm,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(GmwRadii.md),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          extentValue,
+                          maxLines: 1,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: scheme.primary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-          const SizedBox(height: GmwSpacing.gutterSm),
-          Text(
-            stats?.formattedExtent ?? aoi.extentLabel,
-            style: theme.textTheme.headlineLarge,
+            ],
           ),
-          if (stats?.formattedExtentCi != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              stats!.formattedExtentCi!,
-              style: GmwTheme.monoMd(scheme.onSurfaceVariant),
+          if (stats?.formattedExtentLower95 != null &&
+              stats?.formattedExtentUpper95 != null) ...[
+            const SizedBox(height: GmwSpacing.gutterMd),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    key: const Key('stats_extent_ci_lower_box'),
+                    label: '95% CI min',
+                    value: stats!.formattedExtentLower95!,
+                    valueColor: scheme.onSurfaceVariant,
+                    backgroundColor: scheme.surfaceContainer,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GmwSpacing.gutterSm,
+                      vertical: 6,
+                    ),
+                    labelStyle: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
+                    valueStyle: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: _twoColumnGap,
+                  child: Center(
+                    child: Text(
+                      '–',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.outlineVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _MetricTile(
+                    key: const Key('stats_extent_ci_upper_box'),
+                    label: '95% CI max',
+                    value: stats!.formattedExtentUpper95!,
+                    valueColor: scheme.onSurfaceVariant,
+                    backgroundColor: scheme.surfaceContainer,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GmwSpacing.gutterSm,
+                      vertical: 6,
+                    ),
+                    labelStyle: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                    ),
+                    valueStyle: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -892,9 +1002,6 @@ class _NetChangeCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final notifier = ref.read(mapStateProvider.notifier);
-    final periodLabel = stats != null
-        ? '${stats!.netChangeStartYear}–${stats!.netChangeEndYear} habitat trajectory'
-        : '1985–2025 habitat trajectory';
     final netLabel = stats?.formattedNetChange ?? aoi.netChangeLabel;
     final gainLabel = stats?.formattedGain ?? aoi.gainLabel;
     final lossLabel = stats?.formattedLoss ?? aoi.lossLabel;
@@ -932,7 +1039,7 @@ class _NetChangeCard extends ConsumerWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                     Text(
-                      periodLabel,
+                      'GMW v4.1.12 (30m)',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -981,7 +1088,7 @@ class _NetChangeCard extends ConsumerWidget {
                   valueColor: GmwColors.mangroveGain,
                 ),
               ),
-              const SizedBox(width: GmwSpacing.gutterMd),
+              const SizedBox(width: _twoColumnGap),
               Expanded(
                 child: _MetricTile(
                   label: 'Gross Loss',
@@ -1016,41 +1123,57 @@ class _NetChangeCard extends ConsumerWidget {
   }
 }
 
+/// Soft tonal, borderless rounded container for read-only statistics so
+/// display values are visually distinct from white bordered interactive
+/// dropdowns.
 class _MetricTile extends StatelessWidget {
   const _MetricTile({
+    super.key,
     required this.label,
     required this.value,
     required this.valueColor,
+    this.backgroundColor,
+    this.labelStyle,
+    this.valueStyle,
+    this.padding,
   });
 
   final String label;
   final String value;
   final Color valueColor;
+  final Color? backgroundColor;
+  final TextStyle? labelStyle;
+  final TextStyle? valueStyle;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final effectiveLabelStyle =
+        labelStyle ??
+        theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant);
+    final effectiveValueStyle =
+        valueStyle ??
+        theme.textTheme.titleMedium?.copyWith(
+          color: valueColor,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
     return Container(
-      padding: const EdgeInsets.all(GmwSpacing.gutterSm),
+      padding: padding ?? const EdgeInsets.all(GmwSpacing.gutterSm),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
+        color: backgroundColor ?? scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(GmwRadii.md),
-        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
+          Text(label, style: effectiveLabelStyle),
           const SizedBox(height: 2),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(color: valueColor),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, maxLines: 1, style: effectiveValueStyle),
           ),
         ],
       ),

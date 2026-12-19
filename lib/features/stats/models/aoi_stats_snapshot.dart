@@ -74,6 +74,14 @@ class AoiStatsSnapshot {
     return '95% CI: ${_formatNumber(extentLower95Ha!, decimals: 0)}–${_formatNumber(extentUpper95Ha!, decimals: 0)} ha';
   }
 
+  String? get formattedExtentLower95 => extentLower95Ha != null
+      ? '${_formatNumber(extentLower95Ha!, decimals: 0)} ha'
+      : null;
+
+  String? get formattedExtentUpper95 => extentUpper95Ha != null
+      ? '${_formatNumber(extentUpper95Ha!, decimals: 0)} ha'
+      : null;
+
   String get formattedExtentDeltaVs1985 {
     if (extentYear == 1985) return '1985 baseline';
     final sign = extentDeltaPct >= 0 ? '+' : '';

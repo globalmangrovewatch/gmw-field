@@ -302,12 +302,39 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bangladesh'), findsOneWidget);
-      expect(find.text('428,101 ha'), findsOneWidget);
+      expect(find.text('Mangrove Extent'), findsNWidgets(2));
+      expect(find.textContaining('Mangrove Extent ('), findsNothing);
+      expect(find.text('Extent Year'), findsNothing);
+      expect(find.text('95% Confidence Interval'), findsNothing);
+      expect(find.byKey(const Key('stats_extent_value_box')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_extent_value_box')),
+          matching: find.text('428,101 ha'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_extent_ci_lower_box')),
+          matching: find.text('95% CI min'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_extent_ci_upper_box')),
+          matching: find.text('95% CI max'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('GMW v4.1.12 (30m)'), findsNWidgets(2));
+      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
       expect(find.text('+4,099.5 ha'), findsOneWidget);
       expect(find.text('+30,327.3 ha'), findsOneWidget);
       expect(find.text('-26,227.8 ha'), findsOneWidget);
       for (final label in [
-        'Extent Year',
+        'Year',
         'Start Year',
         'End Year',
         'Start Date',
@@ -328,10 +355,240 @@ void main() {
           greaterThanOrEqualTo(48),
         );
       }
+      // Year dropdown and Mangrove Extent value box sit on the same row with
+      // matching top/bottom edges and matching labels directly above each box.
+      final extentLabelRect = tester.getRect(find.text('Year'));
+      final extentRowLabelRect = tester.getRect(
+        find.text('Mangrove Extent').last,
+      );
+      final extentDropdownRect = tester.getRect(
+        find.byKey(const Key('stats_extent_year_dropdown')),
+      );
+      final extentValueBoxRect = tester.getRect(
+        find.byKey(const Key('stats_extent_value_box')),
+      );
+      final ciLowerRect = tester.getRect(
+        find.byKey(const Key('stats_extent_ci_lower_box')),
+      );
+      final ciUpperRect = tester.getRect(
+        find.byKey(const Key('stats_extent_ci_upper_box')),
+      );
+      final changeStartRect = tester.getRect(
+        find.byKey(const Key('stats_change_start_dropdown')),
+      );
+      final alertsStartRect = tester.getRect(
+        find.byKey(const Key('stats_alerts_start_dropdown')),
+      );
+      expect(
+        extentDropdownRect.top,
+        greaterThanOrEqualTo(extentLabelRect.bottom),
+      );
+      expect(
+        extentValueBoxRect.top,
+        greaterThanOrEqualTo(extentRowLabelRect.bottom),
+      );
+      expect(
+        (extentRowLabelRect.top - extentLabelRect.top).abs(),
+        lessThan(1.5),
+      );
+      expect(
+        extentValueBoxRect.left,
+        greaterThanOrEqualTo(extentDropdownRect.right),
+      );
+      expect(
+        (extentValueBoxRect.top - extentDropdownRect.top).abs(),
+        lessThan(1.5),
+      );
+      expect(
+        (extentValueBoxRect.bottom - extentDropdownRect.bottom).abs(),
+        lessThan(1.5),
+      );
+      expect(extentDropdownRect.width, closeTo(changeStartRect.width, 0.5));
+      expect(extentDropdownRect.width, closeTo(alertsStartRect.width, 0.5));
+      expect(extentValueBoxRect.width, closeTo(extentDropdownRect.width, 0.5));
+      expect(ciLowerRect.width, closeTo(extentDropdownRect.width, 0.5));
+      expect(ciUpperRect.width, closeTo(extentDropdownRect.width, 0.5));
+      expect(ciLowerRect.top, greaterThan(extentValueBoxRect.bottom));
+      expect(ciUpperRect.top, closeTo(ciLowerRect.top, 0.5));
+
       expect(find.byKey(const Key('alerts_timeseries_chart')), findsOneWidget);
       for (final label in ['>24m', '12-24', '6-12', '3-6m', '<3m']) {
         expect(find.text(label), findsOneWidget);
       }
+
+      // Enable the remaining layers and verify every Stats card uses the
+      // harmonized shorthand dataset + resolution subtitle convention.
+      for (final id in const [
+        GmwLayerId.mangroveExtent2020,
+        GmwLayerId.monthlyMosaics,
+        GmwLayerId.mangroveAge2025,
+        GmwLayerId.yearsSinceLoss,
+        GmwLayerId.tidalMarshes,
+      ]) {
+        notifier.toggleLayer(id);
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('GMW v4.1.12 (30m)'), findsNWidgets(4));
+      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
+      expect(find.text('GMW v4.0.23 (10m)'), findsOneWidget);
+      expect(
+        find.text('Planet TFO (4.77m) · © Planet Labs PBC'),
+        findsOneWidget,
+      );
+      expect(find.text('Global Tidal Marshes (10m)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RegionOverviewPanel updates Mangrove extent in <year> row when Extent Year changes',
+    (WidgetTester tester) async {
+      final loaded = await tester.runAsync(() async {
+        final tempDir = await Directory.systemTemp.createTemp('gmw_stats_yr_');
+        final db = GmwStatsDatabase(
+          documentsDirectoryProvider: () async => tempDir,
+          assetBundle: _DiskAssetBundle(),
+        );
+        await db.initialize();
+        final bgd = db.getAoiById('BGD')!;
+        final snap2025 = db.getStatsForAoi(
+          aoiId: 'BGD',
+          extentYear: 2025,
+          netChangeStartYear: 1985,
+          netChangeEndYear: 2025,
+          alertRefMonth: 'Jan 2026',
+          alertTargetMonth: 'Oct 2026',
+        )!;
+        final snap2020 = db.getStatsForAoi(
+          aoiId: 'BGD',
+          extentYear: 2020,
+          netChangeStartYear: 1985,
+          netChangeEndYear: 2025,
+          alertRefMonth: 'Jan 2026',
+          alertTargetMonth: 'Oct 2026',
+        )!;
+        db.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+        return (bgd: bgd, snap2025: snap2025, snap2020: snap2020);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          activeAoiStatsProvider.overrideWith((ref) async {
+            final yearStr =
+                ref
+                    .watch(mapStateProvider)
+                    .layer(GmwLayerId.mangroveExtent)
+                    .primaryPeriodValue ??
+                '2025';
+            final year = int.tryParse(yearStr.split(' ').first) ?? 2025;
+            return year == 2020 ? loaded!.snap2020 : loaded!.snap2025;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(mapStateProvider.notifier).selectAoi(loaded!.bgd);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: GmwTheme.light(),
+            home: const Scaffold(
+              body: SingleChildScrollView(child: RegionOverviewPanel()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_extent_value_box')),
+          matching: find.text(loaded.snap2025.formattedExtent),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('stats_extent_year_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2020').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_extent_value_box')),
+          matching: find.text(loaded.snap2020.formattedExtent),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'RegionOverviewPanel fits Indonesia 7-figure extent and 95% CI on narrow phones without overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(720, 1600);
+      tester.view.devicePixelRatio = 2.0; // 360x800 logical dp
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final loaded = await tester.runAsync(() async {
+        final tempDir = await Directory.systemTemp.createTemp('gmw_stats_idn_');
+        final db = GmwStatsDatabase(
+          documentsDirectoryProvider: () async => tempDir,
+          assetBundle: _DiskAssetBundle(),
+        );
+        await db.initialize();
+        final idn = db.getAoiById('IDN')!;
+        final snapshot = db.getStatsForAoi(
+          aoiId: 'IDN',
+          extentYear: 2025,
+          netChangeStartYear: 1985,
+          netChangeEndYear: 2025,
+          alertRefMonth: 'Jan 2026',
+          alertTargetMonth: 'Oct 2026',
+        )!;
+        db.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+        return (idn: idn, snapshot: snapshot);
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          activeAoiStatsProvider.overrideWith((ref) async => loaded!.snapshot),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(mapStateProvider.notifier).selectAoi(loaded!.idn);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: GmwTheme.light(),
+            home: const Scaffold(
+              body: SingleChildScrollView(
+                padding: EdgeInsets.all(16),
+                child: RegionOverviewPanel(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Indonesia'), findsOneWidget);
+      expect(find.text('3,146,544 ha'), findsOneWidget);
+      expect(find.text('2,934,772 ha'), findsOneWidget);
+      expect(find.text('3,448,602 ha'), findsOneWidget);
+      expect(find.text('95% CI min'), findsOneWidget);
+      expect(find.text('95% CI max'), findsOneWidget);
     },
   );
 }
