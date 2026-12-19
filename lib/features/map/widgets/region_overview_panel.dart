@@ -401,62 +401,25 @@ class _AlertsAgeCard extends ConsumerWidget {
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Alerts by Detection Age',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    Text(
-                      'GMW Alerts (20m)',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                'Mangrove Disturbance Alerts',
+                style: theme.textTheme.titleMedium,
               ),
-              const SizedBox(width: GmwSpacing.gutterSm),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Total',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(width: GmwSpacing.gutterXs),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: GmwSpacing.gutterSm,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.error,
-                      borderRadius: BorderRadius.circular(GmwRadii.full),
-                    ),
-                    child: Text(
-                      _formatInt(totalAlerts),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onError,
-                      ),
-                    ),
-                  ),
-                ],
+              Text(
+                'GMW Alerts (20m)',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
           if (startPeriods.isNotEmpty && endPeriods.isNotEmpty) ...[
-            const SizedBox(height: GmwSpacing.gutterSm),
+            const SizedBox(height: GmwSpacing.gutterMd),
             GmwPeriodRangeSelector(
               startDropdownKey: const Key('stats_alerts_start_dropdown'),
               endDropdownKey: const Key('stats_alerts_end_dropdown'),
@@ -476,6 +439,42 @@ class _AlertsAgeCard extends ConsumerWidget {
               ),
             ),
           ],
+          const SizedBox(height: GmwSpacing.gutterMd),
+          Text(
+            'Number of Alerts',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: GmwSpacing.gutterXs),
+          Container(
+            key: const Key('stats_alerts_count_box'),
+            // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
+            constraints: const BoxConstraints(
+              minHeight: GmwSpacing.touchTarget + 2,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: GmwSpacing.gutterMd,
+              vertical: GmwSpacing.gutterSm,
+            ),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(GmwRadii.md),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _formatInt(totalAlerts),
+                maxLines: 1,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: GmwColors.alertRed,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: GmwSpacing.gutterMd),
           _AlertsTimeSeriesChart(
             key: const Key('alerts_timeseries_chart'),

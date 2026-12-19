@@ -458,6 +458,19 @@ void main() {
       expect(gainBoxRect.width, closeTo(changeStartRect.width, 0.5));
       expect(lossBoxRect.width, closeTo(changeStartRect.width, 0.5));
 
+      expect(find.text('Mangrove Disturbance Alerts'), findsOneWidget);
+      expect(find.text('Alerts by Detection Age'), findsNothing);
+      expect(find.text('Total'), findsNothing);
+      expect(find.text('Number of Alerts'), findsOneWidget);
+      expect(find.byKey(const Key('stats_alerts_count_box')), findsOneWidget);
+      final alertsCountRect = tester.getRect(
+        find.byKey(const Key('stats_alerts_count_box')),
+      );
+      final chartRect = tester.getRect(
+        find.byKey(const Key('alerts_timeseries_chart')),
+      );
+      expect(alertsCountRect.top, greaterThanOrEqualTo(alertsStartRect.bottom));
+      expect(chartRect.top, greaterThan(alertsCountRect.bottom));
       expect(find.byKey(const Key('alerts_timeseries_chart')), findsOneWidget);
       for (final label in ['>24m', '12-24', '6-12', '3-6m', '<3m']) {
         expect(find.text(label), findsOneWidget);
