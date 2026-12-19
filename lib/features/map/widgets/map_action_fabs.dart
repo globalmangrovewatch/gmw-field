@@ -92,67 +92,38 @@ class _CompassNeedlePainter extends CustomPainter {
   }
 }
 
-/// Right-side thumb-zone floating action buttons (48x48dp minimum touch targets).
-class MapActionFabs extends StatelessWidget {
-  const MapActionFabs({
+/// 48x48dp GPS Locate button positioned directly below the North Arrow.
+class GpsLocateButton extends StatelessWidget {
+  const GpsLocateButton({
     super.key,
     required this.isLocating,
-    required this.onLocatePressed,
-    required this.onLayersPressed,
-    required this.onOfflineRegionsPressed,
+    required this.onPressed,
   });
 
   final bool isLocating;
-  final VoidCallback onLocatePressed;
-  final VoidCallback onLayersPressed;
-  final VoidCallback onOfflineRegionsPressed;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _FieldFab(
-          key: const Key('fab_gps_locate'),
-          tooltip: 'Center map on GPS location',
-          backgroundColor: scheme.surfaceContainerLowest,
-          foregroundColor: isLocating ? scheme.primary : scheme.onSurface,
-          borderColor: isLocating ? scheme.primary : scheme.outlineVariant,
-          onPressed: isLocating ? null : onLocatePressed,
-          child: isLocating
-              ? SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: scheme.primary,
-                  ),
-                )
-              : const Icon(Icons.my_location, size: 22),
-        ),
-        const SizedBox(height: GmwSpacing.gutterMd),
-        _FieldFab(
-          key: const Key('fab_layers'),
-          tooltip: 'Open map layers',
-          backgroundColor: scheme.surfaceContainerLowest,
-          foregroundColor: scheme.onSurface,
-          borderColor: scheme.outlineVariant,
-          onPressed: onLayersPressed,
-          child: const Icon(Icons.layers_outlined, size: 22),
-        ),
-        const SizedBox(height: GmwSpacing.gutterMd),
-        _FieldFab(
-          key: const Key('fab_offline_regions'),
-          tooltip: 'Open offline regions',
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          borderColor: scheme.primary,
-          onPressed: onOfflineRegionsPressed,
-          child: const Icon(Icons.download_for_offline_outlined, size: 22),
-        ),
-      ],
+    return _FieldFab(
+      key: const Key('fab_gps_locate'),
+      tooltip: 'Center map on GPS location',
+      backgroundColor: scheme.surfaceContainerLowest,
+      foregroundColor: isLocating ? scheme.primary : scheme.onSurface,
+      borderColor: isLocating ? scheme.primary : scheme.outlineVariant,
+      onPressed: isLocating ? null : onPressed,
+      child: isLocating
+          ? SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: scheme.primary,
+              ),
+            )
+          : const Icon(Icons.my_location, size: 22),
     );
   }
 }

@@ -60,10 +60,10 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveExtent: const MapLayerConfig(
           id: GmwLayerId.mangroveExtent,
           title: 'Mangrove Extent',
-          subtitle: '30m (1985–2025)',
+          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
           enabled: true,
           opacity: 1.0,
-          primaryPeriodTitle: 'Extent Year',
+          primaryPeriodTitle: 'Year',
           primaryPeriodValue: '2025 (Latest)',
           availablePrimaryPeriods: [
             '2025 (Latest)',
@@ -119,7 +119,7 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveChange: const MapLayerConfig(
           id: GmwLayerId.mangroveChange,
           title: 'Mangrove Net Change',
-          subtitle: 'Habitat trajectory',
+          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
           enabled: false,
           opacity: 1.0,
           primaryPeriodTitle: 'Start Year',
@@ -214,21 +214,21 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveAge2025: const MapLayerConfig(
           id: GmwLayerId.mangroveAge2025,
           title: 'Mangrove Age in 2025',
-          subtitle: 'Stand age distribution',
+          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
           enabled: false,
           opacity: 1.0,
         ),
         GmwLayerId.yearsSinceLoss: const MapLayerConfig(
           id: GmwLayerId.yearsSinceLoss,
-          title: 'Years since mangrove loss (2025)',
-          subtitle: 'Time since loss event',
+          title: 'Years Since Mangrove Loss (2025)',
+          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
           enabled: false,
           opacity: 1.0,
         ),
         GmwLayerId.deforestationAlerts: MapLayerConfig(
           id: GmwLayerId.deforestationAlerts,
-          title: 'Deforestation Alerts',
-          subtitle: 'Disturbance detections',
+          title: 'Mangrove Disturbance Alerts',
+          subtitle: 'GMW Alerts (20m)',
           enabled: true,
           opacity: 1.0,
           primaryPeriodTitle: 'Start Date',

@@ -193,44 +193,7 @@ class _LayerStatCard extends ConsumerWidget {
         config: config,
         stats: stats,
       ),
-      GmwLayerId.monthlyMosaics => Container(
-        padding: const EdgeInsets.all(GmwSpacing.gutterLg),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(GmwRadii.lg),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Monthly Satellite Mosaics',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    'Planet TFO (4.77m) · © Planet Labs PBC',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: GmwSpacing.gutterSm),
-            Text(
-              '4.77m',
-              style: GmwTheme.monoMd(
-                scheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
+      GmwLayerId.monthlyMosaics => _MonthlyMosaicsStatCard(config: config),
       GmwLayerId.mangroveChange => _NetChangeCard(
         aoi: aoi,
         config: config,
@@ -255,7 +218,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'GMW v4.1.12 (30m)',
+                    'GMW v4.1.12 1985 - 2025 (30m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -288,11 +251,11 @@ class _LayerStatCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Years since mangrove loss (2025)',
+                    'Years Since Mangrove Loss (2025)',
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'GMW v4.1.12 (30m)',
+                    'GMW v4.1.12 1985 - 2025 (30m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -345,6 +308,66 @@ class _LayerStatCard extends ConsumerWidget {
         ),
       ),
     };
+  }
+}
+
+class _MonthlyMosaicsStatCard extends ConsumerWidget {
+  const _MonthlyMosaicsStatCard({required this.config});
+
+  final MapLayerConfig config;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final notifier = ref.read(mapStateProvider.notifier);
+    final periods = config.availablePrimaryPeriods;
+    final currentPeriod = periods.contains(config.primaryPeriodValue)
+        ? config.primaryPeriodValue!
+        : (periods.isNotEmpty ? periods.first : '');
+
+    return Container(
+      padding: const EdgeInsets.all(GmwSpacing.gutterLg),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(GmwRadii.lg),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Monthly Satellite Mosaics',
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(
+                'Planet TFO (4.77m) · © Planet Labs PBC',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          if (periods.isNotEmpty) ...[
+            const SizedBox(height: GmwSpacing.gutterMd),
+            GmwSinglePeriodSelector(
+              dropdownKey: const Key('stats_mosaics_month_dropdown'),
+              label: config.primaryPeriodTitle ?? 'Mosaic Month',
+              value: currentPeriod,
+              items: periods,
+              stacked: true,
+              onChanged: (next) => notifier.setLayerPrimaryPeriod(
+                GmwLayerId.monthlyMosaics,
+                next,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -833,7 +856,7 @@ class _ExtentStatCard extends ConsumerWidget {
             children: [
               Text('Mangrove Extent', style: theme.textTheme.titleMedium),
               Text(
-                'GMW v4.1.12 (30m)',
+                'GMW v4.1.12 1985 - 2025 (30m)',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1002,10 +1025,14 @@ class _NetChangeCard extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final notifier = ref.read(mapStateProvider.notifier);
     final netLabel = stats?.formattedNetChange ?? aoi.netChangeLabel;
+    final netPctLabel = stats?.formattedNetChangePct ?? '—';
     final gainLabel = stats?.formattedGain ?? aoi.gainLabel;
     final lossLabel = stats?.formattedLoss ?? aoi.lossLabel;
     final gainRatio = stats?.gainRatio ?? aoi.gainRatio;
     final netIsPositive = (stats?.netChangeHa ?? 0) >= 0;
+    final netColor = netIsPositive
+        ? GmwColors.mangroveGain
+        : GmwColors.alertRed;
 
     final startPeriods = config.availablePrimaryPeriods;
     final endPeriods = filterSecondaryPeriods(config);
@@ -1031,7 +1058,7 @@ class _NetChangeCard extends ConsumerWidget {
             children: [
               Text('Mangrove Net Change', style: theme.textTheme.titleMedium),
               Text(
-                'GMW v4.1.12 (30m)',
+                'GMW v4.1.12 1985 - 2025 (30m)',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1060,42 +1087,95 @@ class _NetChangeCard extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: GmwSpacing.gutterMd),
-          Text(
-            'Net Change',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: GmwSpacing.gutterXs),
-          Container(
-            key: const Key('stats_change_net_value_box'),
-            // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
-            constraints: const BoxConstraints(
-              minHeight: GmwSpacing.touchTarget + 2,
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: GmwSpacing.gutterMd,
-              vertical: GmwSpacing.gutterSm,
-            ),
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(GmwRadii.md),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                netLabel,
-                maxLines: 1,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: netIsPositive
-                      ? GmwColors.mangroveGain
-                      : GmwColors.alertRed,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Net Change',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: GmwSpacing.gutterXs),
+                    Container(
+                      key: const Key('stats_change_net_value_box'),
+                      // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
+                      constraints: const BoxConstraints(
+                        minHeight: GmwSpacing.touchTarget + 2,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GmwSpacing.gutterMd,
+                        vertical: GmwSpacing.gutterSm,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(GmwRadii.md),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          netLabel,
+                          maxLines: 1,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: netColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
+              const SizedBox(width: _twoColumnGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Net Change %',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: GmwSpacing.gutterXs),
+                    Container(
+                      key: const Key('stats_change_net_pct_box'),
+                      // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
+                      constraints: const BoxConstraints(
+                        minHeight: GmwSpacing.touchTarget + 2,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: GmwSpacing.gutterMd,
+                        vertical: GmwSpacing.gutterSm,
+                      ),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(GmwRadii.md),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          netPctLabel,
+                          maxLines: 1,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: netColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: GmwSpacing.gutterMd),
           Row(

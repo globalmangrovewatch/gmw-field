@@ -62,11 +62,22 @@ void main() {
       await tester.pumpWidget(buildTestApp(container: container));
       await tester.pumpAndSettle();
 
-      // Verify stub map canvas, top AOI title, Offline pill, and always-visible North Arrow.
+      // Verify stub map canvas, top AOI title, Offline pill, North Arrow, and GPS button
+      // (with Layers and Download FABs removed from the map canvas).
       expect(find.byKey(const Key('mock_map_canvas')), findsOneWidget);
       expect(find.text('Bangladesh'), findsOneWidget);
       expect(find.text('Offline'), findsAtLeastNWidgets(1));
       expect(find.byKey(const Key('fab_north_arrow')), findsOneWidget);
+      expect(find.byKey(const Key('fab_gps_locate')), findsOneWidget);
+      expect(find.byKey(const Key('fab_layers')), findsNothing);
+      expect(find.byKey(const Key('fab_offline_regions')), findsNothing);
+
+      final northRect = tester.getRect(
+        find.byKey(const Key('fab_north_arrow')),
+      );
+      final gpsRect = tester.getRect(find.byKey(const Key('fab_gps_locate')));
+      expect(gpsRect.top, greaterThanOrEqualTo(northRect.bottom));
+      expect(gpsRect.left, closeTo(northRect.left, 0.5));
 
       // Simulate rotated map bearing and verify tapping North Arrow resets to North-up.
       container.read(mapBearingProvider.notifier).update(45.0);
@@ -83,8 +94,11 @@ void main() {
         beforeResetId + 1,
       );
 
-      // Expand the Layers sheet via the Layers FAB so all layer toggles are reachable.
-      await tester.tap(find.byKey(const Key('fab_layers')));
+      // Expand the bottom sheet by dragging it upward so all layer toggles are reachable.
+      await tester.drag(
+        find.byKey(const Key('sheet_tab_layers')),
+        const Offset(0, -450),
+      );
       await tester.pumpAndSettle();
 
       // Verify 3-way basemap selector (Satellite / Light / Dark).
@@ -92,9 +106,26 @@ void main() {
       expect(find.byKey(const Key('basemap_light')), findsOneWidget);
       expect(find.byKey(const Key('basemap_dark')), findsOneWidget);
 
-      // 1. Toggle Mangrove Extent (starts ON -> OFF).
+      // 1. Toggle Mangrove Extent (starts ON -> OFF) and verify stacked Year selector.
       final extentSwitchFinder = find.byKey(
         const Key('layer_toggle_mangroveExtent'),
+      );
+      await tester.ensureVisible(extentSwitchFinder);
+      await tester.pumpAndSettle();
+      final extentYearDropdownFinder = find.byKey(
+        const Key('layer_primary_period_mangroveExtent'),
+      );
+      await tester.ensureVisible(extentYearDropdownFinder);
+      await tester.pumpAndSettle();
+      final extentYearLabelRect = tester.getRect(find.text('Year'));
+      final extentYearDropdownRect = tester.getRect(extentYearDropdownFinder);
+      expect(
+        extentYearDropdownRect.top,
+        greaterThanOrEqualTo(extentYearLabelRect.bottom),
+      );
+      expect(
+        (extentYearDropdownRect.left - extentYearLabelRect.left).abs(),
+        lessThan(1.5),
       );
       await tester.ensureVisible(extentSwitchFinder);
       await tester.pumpAndSettle();
@@ -128,12 +159,15 @@ void main() {
         isTrue,
       );
 
-      // 3. Toggle Deforestation Alerts (starts ON -> OFF).
+      // 3. Toggle Mangrove Disturbance Alerts (starts ON -> OFF).
       final alertsSwitchFinder = find.byKey(
         const Key('layer_toggle_deforestationAlerts'),
       );
       await tester.ensureVisible(alertsSwitchFinder);
       await tester.pumpAndSettle();
+      expect(find.text('Mangrove Disturbance Alerts'), findsOneWidget);
+      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
+      expect(find.text('Deforestation Alerts'), findsNothing);
       expect(tester.widget<Switch>(alertsSwitchFinder).value, isTrue);
       await tester.tap(alertsSwitchFinder);
       await tester.pump();
@@ -144,6 +178,18 @@ void main() {
             .layer(GmwLayerId.deforestationAlerts)
             .enabled,
         isFalse,
+      );
+
+      // Verify harmonized GMW v4.1.12 subtitle and Title Case loss layer.
+      final lossSwitchFinder = find.byKey(
+        const Key('layer_toggle_yearsSinceLoss'),
+      );
+      await tester.ensureVisible(lossSwitchFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Years Since Mangrove Loss (2025)'), findsOneWidget);
+      expect(
+        find.text('GMW v4.1.12 1985 - 2025 (30m)'),
+        findsAtLeastNWidgets(1),
       );
 
       // 4. Verify Tidal Marshes is last by default with its Ocean Blue legend.
@@ -160,8 +206,15 @@ void main() {
       expect(find.text('Tidal Marshes'), findsOneWidget);
       expect(find.text('Tidal marsh habitat (10m, 2020)'), findsOneWidget);
 
-      // 5. Switch to Offline Regions view via the Offline Regions FAB.
-      await tester.tap(find.byKey(const Key('fab_offline_regions')));
+      // 5. Switch to Offline Regions view via the bottom sheet's Offline tab.
+      final offlineTabFinder = find.byKey(const Key('sheet_tab_offline'));
+      await tester.scrollUntilVisible(
+        offlineTabFinder,
+        -400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(offlineTabFinder);
       await tester.pumpAndSettle();
       expect(find.text('Offline Regions'), findsOneWidget);
       expect(find.byKey(const Key('offline_empty_state')), findsOneWidget);

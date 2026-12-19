@@ -104,15 +104,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
     super.dispose();
   }
 
-  Future<void> _animateSheetTo(double targetSize) async {
-    if (!_sheetController.isAttached) return;
-    await _sheetController.animateTo(
-      targetSize,
-      duration: GmwMotion.surfaceEnterDuration,
-      curve: GmwMotion.surfaceEnterCurve,
-    );
-  }
-
   Future<void> _handleLocateMe() async {
     final notifier = ref.read(mapStateProvider.notifier);
     notifier.setLocating(true);
@@ -138,11 +129,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
     }
-  }
-
-  void _openSheetTab(MapSheetTab tab, double targetSize) {
-    ref.read(mapStateProvider.notifier).setActiveSheetTab(tab);
-    unawaited(_animateSheetTo(targetSize));
   }
 
   @override
@@ -201,61 +187,35 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
-                // 2. Always-visible North Arrow positioned between search bar and GPS button
+                // 2. Top-right North Arrow & GPS Locate controls below the search bar
                 Positioned(
                   top: topPadding + 76.0,
                   right: GmwSpacing.pageMargin,
-                  child: Consumer(
-                    builder: (context, ref, _) {
-                      final bearing = ref.watch(mapBearingProvider);
-                      return NorthArrowButton(
-                        bearingDegrees: bearing,
-                        onPressed: () {
-                          ref.read(mapBearingProvider.notifier).update(0.0);
-                          ref.read(mapStateProvider.notifier).resetNorth();
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final bearing = ref.watch(mapBearingProvider);
+                          return NorthArrowButton(
+                            bearingDegrees: bearing,
+                            onPressed: () {
+                              ref.read(mapBearingProvider.notifier).update(0.0);
+                              ref.read(mapStateProvider.notifier).resetNorth();
+                            },
+                          );
                         },
-                      );
-                    },
+                      ),
+                      const SizedBox(height: GmwSpacing.gutterMd),
+                      GpsLocateButton(
+                        isLocating: isLocating,
+                        onPressed: () => unawaited(_handleLocateMe()),
+                      ),
+                    ],
                   ),
                 ),
 
-                // 3. Right-side thumb-zone FABs tracking above the draggable sheet
-                ValueListenableBuilder<double>(
-                  valueListenable: _sheetExtent,
-                  builder: (context, extent, child) {
-                    const fabStackHeight = 168.0;
-                    final upperBound = screenHeight > GmwSpacing.gutterLg
-                        ? screenHeight
-                        : GmwSpacing.gutterLg;
-                    final maxBottom =
-                        (screenHeight - topPadding - 140.0 - fabStackHeight)
-                            .clamp(GmwSpacing.gutterLg, upperBound);
-                    final desiredBottom =
-                        (screenHeight * extent) + GmwSpacing.gutterLg;
-                    final clampedBottom = desiredBottom.clamp(
-                      GmwSpacing.gutterLg,
-                      maxBottom,
-                    );
-
-                    return Positioned(
-                      right: GmwSpacing.pageMargin,
-                      bottom: clampedBottom,
-                      child: child!,
-                    );
-                  },
-                  child: MapActionFabs(
-                    isLocating: isLocating,
-                    onLocatePressed: () => unawaited(_handleLocateMe()),
-                    onLayersPressed: () =>
-                        _openSheetTab(MapSheetTab.layers, _layersExpandedSize),
-                    onOfflineRegionsPressed: () => _openSheetTab(
-                      MapSheetTab.offlineRegions,
-                      _layersExpandedSize,
-                    ),
-                  ),
-                ),
-
-                // 3b. Bottom-left basemap attribution pill tracking above the sheet
+                // 3. Bottom-left basemap attribution pill tracking above the sheet
                 ValueListenableBuilder<double>(
                   valueListenable: _sheetExtent,
                   builder: (context, extent, child) {

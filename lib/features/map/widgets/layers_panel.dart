@@ -296,6 +296,7 @@ class _LayerCard extends ConsumerWidget {
                 label: config.primaryPeriodTitle!,
                 value: config.primaryPeriodValue!,
                 items: config.availablePrimaryPeriods,
+                stacked: true,
                 onChanged: (v) => notifier.setLayerPrimaryPeriod(config.id, v),
               )
             else

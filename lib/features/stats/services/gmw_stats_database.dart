@@ -275,6 +275,17 @@ class GmwStatsDatabase {
     final lossHa = changeRows.isNotEmpty
         ? (changeRows.first['loss_ha'] as num).toDouble()
         : 0.0;
+    final startExtentRows = db.select(
+      'SELECT area_ha FROM extent_stats '
+      'WHERE aoi_id = ? AND resolution_m = 30 AND year = ? LIMIT 1',
+      [aoiId, resolvedStartYear],
+    );
+    final startExtentAreaHa = startExtentRows.isNotEmpty
+        ? (startExtentRows.first['area_ha'] as num).toDouble()
+        : null;
+    final netChangePct = (startExtentAreaHa != null && startExtentAreaHa > 0)
+        ? (netChangeHa / startExtentAreaHa) * 100.0
+        : null;
 
     // 4. Alerts for requested Start Date -> End Date range.
     var totalAlerts = aoi.recentAlerts;
@@ -428,6 +439,7 @@ class GmwStatsDatabase {
       extentLower95Ha: extentLower95Ha,
       extentUpper95Ha: extentUpper95Ha,
       netChangeHa: netChangeHa,
+      netChangePct: netChangePct,
       gainHa: gainHa,
       lossHa: lossHa,
       netChangeStartYear: resolvedStartYear,

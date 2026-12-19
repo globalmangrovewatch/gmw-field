@@ -7,6 +7,7 @@ import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/widgets/region_overview_panel.dart';
+import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
 import 'package:gmw_mobile/features/stats/services/gmw_stats_database.dart';
 import 'package:material_ui/material_ui.dart';
@@ -328,13 +329,21 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('GMW v4.1.12 (30m)'), findsNWidgets(2));
+      expect(find.text('GMW v4.1.12 1985 - 2025 (30m)'), findsNWidgets(2));
       expect(find.text('GMW Alerts (20m)'), findsOneWidget);
       expect(find.text('Net Change'), findsOneWidget);
+      expect(find.text('Net Change %'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const Key('stats_change_net_value_box')),
           matching: find.text('+4,099.5 ha'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_net_pct_box')),
+          matching: find.text('+0.97%'),
         ),
         findsOneWidget,
       );
@@ -447,6 +456,9 @@ void main() {
       final netBoxRect = tester.getRect(
         find.byKey(const Key('stats_change_net_value_box')),
       );
+      final netPctBoxRect = tester.getRect(
+        find.byKey(const Key('stats_change_net_pct_box')),
+      );
       final gainBoxRect = tester.getRect(
         find.byKey(const Key('stats_change_gain_box')),
       );
@@ -454,6 +466,11 @@ void main() {
         find.byKey(const Key('stats_change_loss_box')),
       );
       expect(netBoxRect.top, greaterThanOrEqualTo(changeStartRect.bottom));
+      expect(netPctBoxRect.left, greaterThanOrEqualTo(netBoxRect.right));
+      expect((netPctBoxRect.top - netBoxRect.top).abs(), lessThan(1.5));
+      expect((netPctBoxRect.bottom - netBoxRect.bottom).abs(), lessThan(1.5));
+      expect(netBoxRect.width, closeTo(changeStartRect.width, 0.5));
+      expect(netPctBoxRect.width, closeTo(changeStartRect.width, 0.5));
       expect(gainBoxRect.top, greaterThan(netBoxRect.bottom));
       expect(gainBoxRect.width, closeTo(changeStartRect.width, 0.5));
       expect(lossBoxRect.width, closeTo(changeStartRect.width, 0.5));
@@ -478,6 +495,20 @@ void main() {
 
       // Enable the remaining layers and verify every Stats card uses the
       // harmonized shorthand dataset + resolution subtitle convention.
+      notifier.syncAvailableMosaics(const [
+        PlanetTfoMosaic(
+          name: 'planet_medres_visual_2026-11_mosaic',
+          label: 'Nov 2026',
+          firstAcquired: '2026-11-01T00:00:00Z',
+          lastAcquired: '2026-12-01T00:00:00Z',
+        ),
+        PlanetTfoMosaic(
+          name: 'planet_medres_visual_2026-10_mosaic',
+          label: 'Oct 2026',
+          firstAcquired: '2026-10-01T00:00:00Z',
+          lastAcquired: '2026-11-01T00:00:00Z',
+        ),
+      ]);
       for (final id in const [
         GmwLayerId.mangroveExtent2020,
         GmwLayerId.monthlyMosaics,
@@ -489,12 +520,45 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('GMW v4.1.12 (30m)'), findsNWidgets(4));
+      expect(find.text('GMW v4.1.12 1985 - 2025 (30m)'), findsNWidgets(4));
+      expect(find.text('Years Since Mangrove Loss (2025)'), findsOneWidget);
+      expect(find.text('Years since mangrove loss (2025)'), findsNothing);
       expect(find.text('GMW Alerts (20m)'), findsOneWidget);
       expect(find.text('GMW v4.0.23 (10m)'), findsOneWidget);
       expect(
         find.text('Planet TFO (4.77m) · © Planet Labs PBC'),
         findsOneWidget,
+      );
+      expect(find.text('4.77m'), findsNothing);
+      expect(find.text('Mosaic Month'), findsOneWidget);
+      final mosaicDropdownFinder = find.byKey(
+        const Key('stats_mosaics_month_dropdown'),
+      );
+      expect(mosaicDropdownFinder, findsOneWidget);
+      expect(
+        tester.getSize(mosaicDropdownFinder).height,
+        greaterThanOrEqualTo(48),
+      );
+      final mosaicLabelRect = tester.getRect(find.text('Mosaic Month'));
+      final mosaicDropdownRect = tester.getRect(mosaicDropdownFinder);
+      expect(
+        mosaicDropdownRect.top,
+        greaterThanOrEqualTo(mosaicLabelRect.bottom),
+      );
+      expect(mosaicDropdownRect.width, closeTo(extentDropdownRect.width, 0.5));
+
+      await tester.ensureVisible(mosaicDropdownFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(mosaicDropdownFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Oct 2026').last);
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.monthlyMosaics)
+            .primaryPeriodValue,
+        'Oct 2026',
       );
       expect(find.text('Global Tidal Marshes (10m)'), findsOneWidget);
     },
@@ -649,6 +713,13 @@ void main() {
       expect(find.text('3,448,602 ha'), findsOneWidget);
       expect(find.text('95% CI min'), findsOneWidget);
       expect(find.text('95% CI max'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_net_pct_box')),
+          matching: find.text('-6.10%'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 }

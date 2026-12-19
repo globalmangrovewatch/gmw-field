@@ -26,6 +26,7 @@ class AoiStatsSnapshot {
     required this.extentDeltaPct,
     required this.extentYear,
     required this.netChangeHa,
+    this.netChangePct,
     required this.gainHa,
     required this.lossHa,
     required this.netChangeStartYear,
@@ -49,6 +50,7 @@ class AoiStatsSnapshot {
   final double? extentLower95Ha;
   final double? extentUpper95Ha;
   final double netChangeHa;
+  final double? netChangePct;
   final double gainHa;
   final double lossHa;
   final int netChangeStartYear;
@@ -94,6 +96,15 @@ class AoiStatsSnapshot {
 
   String get formattedNetChange =>
       '${netChangeHa >= 0 ? '+' : ''}${_formatNumber(netChangeHa, decimals: 1)} ha';
+
+  String get formattedNetChangePct {
+    final pct = netChangePct;
+    if (pct == null || !pct.isFinite) return '—';
+    final rounded = double.parse(pct.toStringAsFixed(2));
+    if (rounded == 0) return '0.00%';
+    final sign = rounded > 0 ? '+' : '';
+    return '$sign${rounded.toStringAsFixed(2)}%';
+  }
 
   String get formattedGain => '+${_formatNumber(gainHa.abs(), decimals: 1)} ha';
 
