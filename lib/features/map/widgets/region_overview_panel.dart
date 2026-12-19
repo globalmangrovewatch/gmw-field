@@ -1027,38 +1027,20 @@ class _NetChangeCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mangrove Net Change',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    Text(
-                      'GMW v4.1.12 (30m)',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Text('Mangrove Net Change', style: theme.textTheme.titleMedium),
               Text(
-                netLabel,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: netIsPositive
-                      ? GmwColors.mangroveGain
-                      : GmwColors.alertRed,
+                'GMW v4.1.12 (30m)',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
           if (startPeriods.isNotEmpty && endPeriods.isNotEmpty) ...[
-            const SizedBox(height: GmwSpacing.gutterSm),
+            const SizedBox(height: GmwSpacing.gutterMd),
             GmwPeriodRangeSelector(
               startDropdownKey: const Key('stats_change_start_dropdown'),
               endDropdownKey: const Key('stats_change_end_dropdown'),
@@ -1079,21 +1061,87 @@ class _NetChangeCard extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: GmwSpacing.gutterMd),
+          Text(
+            'Net Change',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: GmwSpacing.gutterXs),
+          Container(
+            key: const Key('stats_change_net_value_box'),
+            // Matches GmwPeriodDropdown's 48dp inner height + 2px border.
+            constraints: const BoxConstraints(
+              minHeight: GmwSpacing.touchTarget + 2,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: GmwSpacing.gutterMd,
+              vertical: GmwSpacing.gutterSm,
+            ),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(GmwRadii.md),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                netLabel,
+                maxLines: 1,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: netIsPositive
+                      ? GmwColors.mangroveGain
+                      : GmwColors.alertRed,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: GmwSpacing.gutterMd),
           Row(
             children: [
               Expanded(
                 child: _MetricTile(
+                  key: const Key('stats_change_gain_box'),
                   label: 'Gross Gain',
                   value: gainLabel,
                   valueColor: GmwColors.mangroveGain,
+                  backgroundColor: scheme.surfaceContainer,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GmwSpacing.gutterSm,
+                    vertical: 6,
+                  ),
+                  labelStyle: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                  ),
+                  valueStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: GmwColors.mangroveGain,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               const SizedBox(width: _twoColumnGap),
               Expanded(
                 child: _MetricTile(
+                  key: const Key('stats_change_loss_box'),
                   label: 'Gross Loss',
                   value: lossLabel,
                   valueColor: GmwColors.alertRed,
+                  backgroundColor: scheme.surfaceContainer,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: GmwSpacing.gutterSm,
+                    vertical: 6,
+                  ),
+                  labelStyle: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                  ),
+                  valueStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: GmwColors.alertRed,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],

@@ -330,9 +330,42 @@ void main() {
       );
       expect(find.text('GMW v4.1.12 (30m)'), findsNWidgets(2));
       expect(find.text('GMW Alerts (20m)'), findsOneWidget);
-      expect(find.text('+4,099.5 ha'), findsOneWidget);
-      expect(find.text('+30,327.3 ha'), findsOneWidget);
-      expect(find.text('-26,227.8 ha'), findsOneWidget);
+      expect(find.text('Net Change'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_net_value_box')),
+          matching: find.text('+4,099.5 ha'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_gain_box')),
+          matching: find.text('Gross Gain'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_gain_box')),
+          matching: find.text('+30,327.3 ha'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_loss_box')),
+          matching: find.text('Gross Loss'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('stats_change_loss_box')),
+          matching: find.text('-26,227.8 ha'),
+        ),
+        findsOneWidget,
+      );
       for (final label in [
         'Year',
         'Start Year',
@@ -410,6 +443,20 @@ void main() {
       expect(ciUpperRect.width, closeTo(extentDropdownRect.width, 0.5));
       expect(ciLowerRect.top, greaterThan(extentValueBoxRect.bottom));
       expect(ciUpperRect.top, closeTo(ciLowerRect.top, 0.5));
+
+      final netBoxRect = tester.getRect(
+        find.byKey(const Key('stats_change_net_value_box')),
+      );
+      final gainBoxRect = tester.getRect(
+        find.byKey(const Key('stats_change_gain_box')),
+      );
+      final lossBoxRect = tester.getRect(
+        find.byKey(const Key('stats_change_loss_box')),
+      );
+      expect(netBoxRect.top, greaterThanOrEqualTo(changeStartRect.bottom));
+      expect(gainBoxRect.top, greaterThan(netBoxRect.bottom));
+      expect(gainBoxRect.width, closeTo(changeStartRect.width, 0.5));
+      expect(lossBoxRect.width, closeTo(changeStartRect.width, 0.5));
 
       expect(find.byKey(const Key('alerts_timeseries_chart')), findsOneWidget);
       for (final label in ['>24m', '12-24', '6-12', '3-6m', '<3m']) {
