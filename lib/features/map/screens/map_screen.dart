@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,6 +38,9 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen>
     with WidgetsBindingObserver {
+  static const double _desktopBreakpoint = 768.0;
+  static const double _desktopSidebarWidth = 396.0;
+
   static const double _minSheetSize = 0.14;
   static const double _initialSheetSize = 0.36;
   static const double _layersExpandedSize = 0.62;
@@ -47,6 +51,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   final ValueNotifier<double> _sheetExtent = ValueNotifier<double>(
     _initialSheetSize,
   );
+  bool _sidebarOpen = true;
   Timer? _sessionSaveDebounce;
 
   @override
@@ -156,7 +161,43 @@ class _MapScreenState extends ConsumerState<MapScreen>
         body: LayoutBuilder(
           builder: (context, constraints) {
             final screenHeight = constraints.maxHeight;
-            final topPadding = MediaQuery.paddingOf(context).top;
+            final isWide = constraints.maxWidth >= _desktopBreakpoint;
+            final mediaPadding = MediaQuery.paddingOf(context);
+            final topPadding = mediaPadding.top;
+            final bottomPadding = mediaPadding.bottom;
+            final effectiveTab =
+                kIsWeb && activeTab == MapSheetTab.offlineRegions
+                ? MapSheetTab.layers
+                : activeTab;
+
+            Widget buildTabContent() => switch (effectiveTab) {
+              MapSheetTab.layers => const LayersPanel(),
+              MapSheetTab.offlineRegions => const OfflineRegionsSheet(),
+              MapSheetTab.overview => const RegionOverviewPanel(),
+            };
+
+            final mapControls = Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Consumer(
+                  builder: (context, ref, _) {
+                    final bearing = ref.watch(mapBearingProvider);
+                    return NorthArrowButton(
+                      bearingDegrees: bearing,
+                      onPressed: () {
+                        ref.read(mapBearingProvider.notifier).update(0.0);
+                        ref.read(mapStateProvider.notifier).resetNorth();
+                      },
+                    );
+                  },
+                ),
+                const SizedBox(height: GmwSpacing.gutterMd),
+                GpsLocateButton(
+                  isLocating: isLocating,
+                  onPressed: () => unawaited(_handleLocateMe()),
+                ),
+              ],
+            );
 
             return Stack(
               children: [
@@ -187,139 +228,253 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
-                // 2. Top-right North Arrow & GPS Locate controls below the search bar
-                Positioned(
-                  top: topPadding + 76.0,
-                  right: GmwSpacing.pageMargin,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Consumer(
-                        builder: (context, ref, _) {
-                          final bearing = ref.watch(mapBearingProvider);
-                          return NorthArrowButton(
-                            bearingDegrees: bearing,
-                            onPressed: () {
-                              ref.read(mapBearingProvider.notifier).update(0.0);
-                              ref.read(mapStateProvider.notifier).resetNorth();
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: GmwSpacing.gutterMd),
-                      GpsLocateButton(
-                        isLocating: isLocating,
-                        onPressed: () => unawaited(_handleLocateMe()),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 3. Bottom-left basemap attribution pill tracking above the sheet
-                ValueListenableBuilder<double>(
-                  valueListenable: _sheetExtent,
-                  builder: (context, extent, child) {
-                    const chipHeight = 32.0;
-                    final upperBound = screenHeight > GmwSpacing.gutterLg
-                        ? screenHeight
-                        : GmwSpacing.gutterLg;
-                    final maxBottom =
-                        (screenHeight - topPadding - 140.0 - chipHeight).clamp(
-                          GmwSpacing.gutterLg,
-                          upperBound,
-                        );
-                    final desiredBottom =
-                        (screenHeight * extent) + GmwSpacing.gutterMd;
-                    final clampedBottom = desiredBottom.clamp(
-                      GmwSpacing.gutterMd,
-                      maxBottom,
-                    );
-
-                    return Positioned(
-                      left: GmwSpacing.pageMargin,
-                      bottom: clampedBottom,
-                      child: child!,
-                    );
-                  },
-                  child: const _MapAttributionChip(),
-                ),
-
-                // 4. Draggable Bottom Sheet (Layers, Offline Regions, Overview)
-                DraggableScrollableSheet(
-                  controller: _sheetController,
-                  initialChildSize: _initialSheetSize,
-                  minChildSize: _minSheetSize,
-                  maxChildSize: _maxSheetSize,
-                  snap: true,
-                  snapSizes: const [
-                    _minSheetSize,
-                    _initialSheetSize,
-                    _layersExpandedSize,
-                    _maxSheetSize,
-                  ],
-                  builder: (context, scrollController) {
-                    return DecoratedBox(
+                if (isWide) ...[
+                  // 2a. Desktop/Landscape Floating Left Sidebar
+                  AnimatedPositioned(
+                    duration: GmwMotion.stateChangeDuration,
+                    curve: GmwMotion.stateChangeCurve,
+                    top: topPadding + GmwSpacing.pageMargin,
+                    bottom: bottomPadding + GmwSpacing.pageMargin,
+                    left: _sidebarOpen
+                        ? GmwSpacing.pageMargin
+                        : -(_desktopSidebarWidth + GmwSpacing.pageMargin),
+                    width: _desktopSidebarWidth,
+                    child: Container(
+                      key: const Key('desktop_sidebar'),
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerLowest,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(GmwRadii.xl),
-                        ),
-                        border: Border(
-                          top: BorderSide(color: scheme.outlineVariant),
-                        ),
+                        borderRadius: BorderRadius.circular(GmwRadii.xl),
+                        border: Border.all(color: scheme.outlineVariant),
                         boxShadow: const [GmwShadows.floatingControl],
                       ),
-                      child: ListView(
-                        controller: scrollController,
-                        padding: const EdgeInsets.fromLTRB(
-                          GmwSpacing.sheetPadding,
-                          GmwSpacing.gutterMd,
-                          GmwSpacing.sheetPadding,
-                          GmwSpacing.gutterXl,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(GmwRadii.xl),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                GmwSpacing.sheetPadding,
+                                GmwSpacing.sheetPadding,
+                                GmwSpacing.sheetPadding,
+                                GmwSpacing.gutterMd,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const TopStatusBar(embedded: true),
+                                  const SizedBox(height: GmwSpacing.gutterMd),
+                                  _SheetTabSwitcher(
+                                    activeTab: effectiveTab,
+                                    showOfflineTab: !kIsWeb,
+                                    onTabSelected: (tab) => ref
+                                        .read(mapStateProvider.notifier)
+                                        .setActiveSheetTab(tab),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Divider(height: 1, color: scheme.outlineVariant),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.fromLTRB(
+                                  GmwSpacing.sheetPadding,
+                                  GmwSpacing.gutterLg,
+                                  GmwSpacing.sheetPadding,
+                                  GmwSpacing.gutterXl,
+                                ),
+                                child: buildTabContent(),
+                              ),
+                            ),
+                          ],
                         ),
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: scheme.outlineVariant,
-                                borderRadius: BorderRadius.circular(
-                                  GmwRadii.full,
+                      ),
+                    ),
+                  ),
+
+                  // 2b. Desktop Sidebar Collapse / Expand Toggle
+                  AnimatedPositioned(
+                    duration: GmwMotion.stateChangeDuration,
+                    curve: GmwMotion.stateChangeCurve,
+                    top: topPadding + GmwSpacing.pageMargin,
+                    left: _sidebarOpen
+                        ? GmwSpacing.pageMargin +
+                              _desktopSidebarWidth +
+                              GmwSpacing.gutterSm
+                        : GmwSpacing.pageMargin,
+                    child: _SidebarToggleButton(
+                      isOpen: _sidebarOpen,
+                      onPressed: () =>
+                          setState(() => _sidebarOpen = !_sidebarOpen),
+                    ),
+                  ),
+
+                  // 2c. Top-right North Arrow & GPS Locate controls
+                  Positioned(
+                    top: topPadding + GmwSpacing.pageMargin,
+                    right: GmwSpacing.pageMargin,
+                    child: mapControls,
+                  ),
+
+                  // 2d. Bottom-right basemap attribution pill
+                  Positioned(
+                    right: GmwSpacing.pageMargin,
+                    bottom: bottomPadding + GmwSpacing.pageMargin,
+                    child: const _MapAttributionChip(),
+                  ),
+                ] else ...[
+                  // 2. Top-right North Arrow & GPS Locate controls below search bar
+                  Positioned(
+                    top: topPadding + 76.0,
+                    right: GmwSpacing.pageMargin,
+                    child: mapControls,
+                  ),
+
+                  // 3. Bottom-left basemap attribution pill tracking above sheet
+                  ValueListenableBuilder<double>(
+                    valueListenable: _sheetExtent,
+                    builder: (context, extent, child) {
+                      const chipHeight = 32.0;
+                      final upperBound = screenHeight > GmwSpacing.gutterLg
+                          ? screenHeight
+                          : GmwSpacing.gutterLg;
+                      final maxBottom =
+                          (screenHeight - topPadding - 140.0 - chipHeight)
+                              .clamp(GmwSpacing.gutterLg, upperBound);
+                      final desiredBottom =
+                          (screenHeight * extent) + GmwSpacing.gutterMd;
+                      final clampedBottom = desiredBottom.clamp(
+                        GmwSpacing.gutterMd,
+                        maxBottom,
+                      );
+
+                      return Positioned(
+                        left: GmwSpacing.pageMargin,
+                        bottom: clampedBottom,
+                        child: child!,
+                      );
+                    },
+                    child: const _MapAttributionChip(),
+                  ),
+
+                  // 4. Draggable Bottom Sheet (Layers, Offline Regions, Overview)
+                  DraggableScrollableSheet(
+                    controller: _sheetController,
+                    initialChildSize: _initialSheetSize,
+                    minChildSize: _minSheetSize,
+                    maxChildSize: _maxSheetSize,
+                    snap: true,
+                    snapSizes: const [
+                      _minSheetSize,
+                      _initialSheetSize,
+                      _layersExpandedSize,
+                      _maxSheetSize,
+                    ],
+                    builder: (context, scrollController) {
+                      return DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLowest,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(GmwRadii.xl),
+                          ),
+                          border: Border(
+                            top: BorderSide(color: scheme.outlineVariant),
+                          ),
+                          boxShadow: const [GmwShadows.floatingControl],
+                        ),
+                        child: ListView(
+                          controller: scrollController,
+                          padding: const EdgeInsets.fromLTRB(
+                            GmwSpacing.sheetPadding,
+                            GmwSpacing.gutterMd,
+                            GmwSpacing.sheetPadding,
+                            GmwSpacing.gutterXl,
+                          ),
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: scheme.outlineVariant,
+                                  borderRadius: BorderRadius.circular(
+                                    GmwRadii.full,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: GmwSpacing.gutterMd),
-                          _SheetTabSwitcher(
-                            activeTab: activeTab,
-                            onTabSelected: (tab) => ref
-                                .read(mapStateProvider.notifier)
-                                .setActiveSheetTab(tab),
-                          ),
-                          const SizedBox(height: GmwSpacing.gutterLg),
-                          switch (activeTab) {
-                            MapSheetTab.layers => const LayersPanel(),
-                            MapSheetTab.offlineRegions =>
-                              const OfflineRegionsSheet(),
-                            MapSheetTab.overview => const RegionOverviewPanel(),
-                          },
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                            const SizedBox(height: GmwSpacing.gutterMd),
+                            _SheetTabSwitcher(
+                              activeTab: effectiveTab,
+                              showOfflineTab: !kIsWeb,
+                              onTabSelected: (tab) => ref
+                                  .read(mapStateProvider.notifier)
+                                  .setActiveSheetTab(tab),
+                            ),
+                            const SizedBox(height: GmwSpacing.gutterLg),
+                            buildTabContent(),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
 
-                // 4. Floating Top Status Bar (always on top for AOI dropdown)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SafeArea(bottom: false, child: TopStatusBar()),
-                ),
+                  // 5. Floating Top Status Bar (always on top for AOI dropdown)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: SafeArea(bottom: false, child: TopStatusBar()),
+                  ),
+                ],
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarToggleButton extends StatelessWidget {
+  const _SidebarToggleButton({required this.isOpen, required this.onPressed});
+
+  final bool isOpen;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = isOpen ? 'Collapse panel' : 'Expand panel';
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          color: scheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(GmwRadii.md),
+          child: InkWell(
+            key: const Key('btn_sidebar_toggle'),
+            borderRadius: BorderRadius.circular(GmwRadii.md),
+            onTap: onPressed,
+            child: Container(
+              width: GmwSpacing.touchTarget,
+              height: GmwSpacing.touchTarget,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(GmwRadii.md),
+                border: Border.all(color: scheme.outlineVariant),
+                boxShadow: const [GmwShadows.floatingControl],
+              ),
+              child: Icon(
+                isOpen ? Icons.chevron_left : Icons.chevron_right,
+                color: scheme.onSurface,
+                size: 24,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -330,10 +485,12 @@ class _SheetTabSwitcher extends StatelessWidget {
   const _SheetTabSwitcher({
     required this.activeTab,
     required this.onTabSelected,
+    this.showOfflineTab = true,
   });
 
   final MapSheetTab activeTab;
   final ValueChanged<MapSheetTab> onTabSelected;
+  final bool showOfflineTab;
 
   @override
   Widget build(BuildContext context) {
@@ -363,13 +520,14 @@ class _SheetTabSwitcher extends StatelessWidget {
             selected: activeTab == MapSheetTab.overview,
             onTap: () => onTabSelected(MapSheetTab.overview),
           ),
-          _TabPill(
-            key: const Key('sheet_tab_offline'),
-            label: 'Offline',
-            icon: Icons.offline_pin_outlined,
-            selected: activeTab == MapSheetTab.offlineRegions,
-            onTap: () => onTabSelected(MapSheetTab.offlineRegions),
-          ),
+          if (showOfflineTab)
+            _TabPill(
+              key: const Key('sheet_tab_offline'),
+              label: 'Offline',
+              icon: Icons.offline_pin_outlined,
+              selected: activeTab == MapSheetTab.offlineRegions,
+              onTap: () => onTabSelected(MapSheetTab.offlineRegions),
+            ),
         ],
       ),
     );
@@ -456,7 +614,7 @@ class _MapAttributionChip extends ConsumerWidget {
     );
     final connectivity =
         ref.watch(connectivityStatusProvider).asData?.value ??
-        ConnectivityStatus.offline;
+        ConnectivityService.initialStatus;
     final offlineSources = ref.watch(localPackPmTilesProvider).asData?.value;
     final hasOfflineBasemap = offlineSources?.basemap != null;
     final hasOfflineVectorBasemap = offlineSources?.vectorBasemap != null;

@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
@@ -13,12 +15,20 @@ import 'package:material_ui/material_ui.dart';
 class LayersPanel extends ConsumerWidget {
   const LayersPanel({super.key});
 
+  static const BasemapConfig _basemapConfig = BasemapConfig.fromEnvironment();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mapState = ref.watch(mapStateProvider);
     final notifier = ref.read(mapStateProvider.notifier);
+    final showSatelliteBasemap = !kIsWeb || _basemapConfig.hasMapboxToken;
+    final showMonthlyMosaics = !kIsWeb || _basemapConfig.hasPlanetTfoApiKey;
+    final visibleLayerOrder = [
+      for (final id in mapState.layerOrder)
+        if (showMonthlyMosaics || id != GmwLayerId.monthlyMosaics) id,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -41,16 +51,18 @@ class LayersPanel extends ConsumerWidget {
         const SizedBox(height: GmwSpacing.gutterSm),
         Row(
           children: [
-            Expanded(
-              child: _BasemapCard(
-                key: const Key('basemap_satellite'),
-                label: 'Satellite',
-                icon: Icons.satellite_alt,
-                selected: mapState.basemap == BasemapMode.satellite,
-                onTap: () => notifier.setBasemap(BasemapMode.satellite),
+            if (showSatelliteBasemap) ...[
+              Expanded(
+                child: _BasemapCard(
+                  key: const Key('basemap_satellite'),
+                  label: 'Satellite',
+                  icon: Icons.satellite_alt,
+                  selected: mapState.basemap == BasemapMode.satellite,
+                  onTap: () => notifier.setBasemap(BasemapMode.satellite),
+                ),
               ),
-            ),
-            const SizedBox(width: GmwSpacing.gutterSm),
+              const SizedBox(width: GmwSpacing.gutterSm),
+            ],
             Expanded(
               child: _BasemapCard(
                 key: const Key('basemap_light'),
@@ -77,9 +89,23 @@ class LayersPanel extends ConsumerWidget {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
-          itemCount: mapState.layerOrder.length,
+          itemCount: visibleLayerOrder.length,
           onReorderStart: (_) => unawaited(HapticFeedback.mediumImpact()),
-          onReorderItem: notifier.reorderLayer,
+          onReorderItem: (oldVisibleIndex, newVisibleIndex) {
+            if (oldVisibleIndex < 0 ||
+                oldVisibleIndex >= visibleLayerOrder.length ||
+                newVisibleIndex < 0 ||
+                newVisibleIndex >= visibleLayerOrder.length) {
+              return;
+            }
+            final movedId = visibleLayerOrder[oldVisibleIndex];
+            final targetId = visibleLayerOrder[newVisibleIndex];
+            final realOld = mapState.layerOrder.indexOf(movedId);
+            final realNew = mapState.layerOrder.indexOf(targetId);
+            if (realOld >= 0 && realNew >= 0) {
+              notifier.reorderLayer(realOld, realNew);
+            }
+          },
           proxyDecorator: (child, index, animation) {
             return AnimatedBuilder(
               animation: animation,
@@ -95,11 +121,11 @@ class LayersPanel extends ConsumerWidget {
             );
           },
           itemBuilder: (context, index) {
-            final layerId = mapState.layerOrder[index];
+            final layerId = visibleLayerOrder[index];
             return Padding(
               key: ValueKey(layerId),
               padding: EdgeInsets.only(
-                bottom: index < mapState.layerOrder.length - 1
+                bottom: index < visibleLayerOrder.length - 1
                     ? GmwSpacing.gutterMd
                     : 0,
               ),
@@ -359,7 +385,14 @@ class _LayerLegend extends StatelessWidget {
             borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
-          Text('Mangrove habitat (30m)', style: labelStyle),
+          Expanded(
+            child: Text(
+              'Mangrove habitat (30m)',
+              style: labelStyle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       GmwLayerId.mangroveExtent2020 => Row(
@@ -369,7 +402,14 @@ class _LayerLegend extends StatelessWidget {
             borderColor: scheme.primary,
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
-          Text('High-res 10m habitat (2020)', style: labelStyle),
+          Expanded(
+            child: Text(
+              'High-res 10m habitat (2020)',
+              style: labelStyle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       GmwLayerId.mangroveChange => Row(

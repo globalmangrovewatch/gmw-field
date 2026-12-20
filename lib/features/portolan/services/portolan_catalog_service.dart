@@ -1,12 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:gmw_mobile/core/storage/app_text_store.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 /// Discovers and caches Portolan SDI v0.3.0 STAC catalogs (`catalog.json` →
 /// child collections/items → global vector/raster `.pmtiles` & `gmw_stats.sqlite`).
@@ -14,12 +13,13 @@ class PortolanCatalogService {
   PortolanCatalogService({
     http.Client? httpClient,
     AssetBundle? assetBundle,
-    Future<Directory> Function()? documentsDirectoryProvider,
+    DocumentsDirectoryProvider? documentsDirectoryProvider,
     this.defaultCatalogUrl,
   }) : _httpClient = httpClient ?? http.Client(),
        _assetBundle = assetBundle ?? rootBundle,
-       _documentsDirectoryProvider =
-           documentsDirectoryProvider ?? getApplicationDocumentsDirectory;
+       _store = AppTextStore(
+         documentsDirectoryProvider: documentsDirectoryProvider,
+       );
 
   static const String defaultProductionCatalogUrl =
       'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json';
@@ -33,16 +33,14 @@ class PortolanCatalogService {
 
   final http.Client _httpClient;
   final AssetBundle _assetBundle;
-  final Future<Directory> Function() _documentsDirectoryProvider;
+  final AppTextStore _store;
   final String? defaultCatalogUrl;
 
   Future<String?> getSavedCatalogUrl() async {
     try {
-      final docsDir = await _documentsDirectoryProvider();
-      final configFile = File(p.join(docsDir.path, _configFileName));
-      if (await configFile.exists()) {
-        final decoded =
-            jsonDecode(await configFile.readAsString()) as Map<String, Object?>;
+      final raw = await _store.read(_configFileName);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as Map<String, Object?>;
         final saved = (decoded['catalogUrl'] as String?)?.trim();
         if (saved != null && saved.isNotEmpty) return saved;
         return null;
@@ -55,16 +53,14 @@ class PortolanCatalogService {
   }
 
   Future<void> saveCatalogUrl(String? url) async {
-    final docsDir = await _documentsDirectoryProvider();
-    final configFile = File(p.join(docsDir.path, _configFileName));
     final normalized = url?.trim();
-    await configFile.writeAsString(
+    await _store.write(
+      _configFileName,
       jsonEncode({
         'catalogUrl': (normalized == null || normalized.isEmpty)
             ? null
             : normalized,
       }),
-      flush: true,
     );
   }
 
@@ -630,9 +626,9 @@ class PortolanCatalogService {
         .get(uri, headers: const {'Accept': 'application/json'})
         .timeout(const Duration(seconds: 12));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
+      throw http.ClientException(
         'HTTP ${response.statusCode} fetching $uri',
-        uri: uri,
+        uri,
       );
     }
     return jsonDecode(response.body) as Map<String, Object?>;
@@ -640,9 +636,7 @@ class PortolanCatalogService {
 
   Future<void> _saveCatalogCache(PortolanCatalog catalog) async {
     try {
-      final docsDir = await _documentsDirectoryProvider();
-      final cacheFile = File(p.join(docsDir.path, _cacheFileName));
-      await cacheFile.writeAsString(jsonEncode(catalog.toJson()), flush: true);
+      await _store.write(_cacheFileName, jsonEncode(catalog.toJson()));
     } catch (_) {
       // Best-effort offline cache.
     }
@@ -652,11 +646,9 @@ class PortolanCatalogService {
     required String expectedUrl,
   }) async {
     try {
-      final docsDir = await _documentsDirectoryProvider();
-      final cacheFile = File(p.join(docsDir.path, _cacheFileName));
-      if (!await cacheFile.exists()) return null;
-      final decoded =
-          jsonDecode(await cacheFile.readAsString()) as Map<String, Object?>;
+      final raw = await _store.read(_cacheFileName);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw) as Map<String, Object?>;
       if (decoded['catalogUrl'] != expectedUrl) return null;
       return PortolanCatalog.fromJson(decoded, loadedFromCache: true);
     } catch (_) {

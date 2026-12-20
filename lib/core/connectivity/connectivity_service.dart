@@ -1,58 +1,45 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_platform.dart';
+import 'package:gmw_mobile/core/connectivity/connectivity_status.dart';
 
-/// High-level device network status for field offline/online UI feedback.
-enum ConnectivityStatus { offline, online }
+export 'package:gmw_mobile/core/connectivity/connectivity_status.dart';
 
-/// Lightweight, offline-safe connectivity detector using active OS network interfaces.
+/// Lightweight, offline-safe connectivity detector.
 ///
-/// Never hangs on DNS or HTTP timeouts in Airplane Mode.
+/// On native platforms, inspects OS network interfaces + fast TCP probe so it
+/// never hangs in Airplane Mode. On Web, listens to `window.navigator.onLine`
+/// and browser `online`/`offline` events.
 class ConnectivityService {
   ConnectivityService({
     Future<ConnectivityStatus> Function()? checkStatus,
     this.pollInterval = const Duration(seconds: 3),
-  }) : _checkStatus = checkStatus ?? _defaultCheckStatus;
+  }) : _customCheckStatus = checkStatus;
 
-  final Future<ConnectivityStatus> Function() _checkStatus;
+  final Future<ConnectivityStatus> Function()? _customCheckStatus;
   final Duration pollInterval;
 
-  Future<ConnectivityStatus> checkNow() => _checkStatus();
+  /// Platform-appropriate fallback status before the first stream event lands.
+  static ConnectivityStatus get initialStatus => platformInitialConnectivity;
 
-  Stream<ConnectivityStatus> watchStatus() async* {
-    yield await checkNow();
-    await for (final _ in Stream<void>.periodic(pollInterval)) {
-      yield await checkNow();
+  Future<ConnectivityStatus> checkNow() =>
+      _customCheckStatus?.call() ?? platformCheckConnectivity();
+
+  Stream<ConnectivityStatus> watchStatus() {
+    final customCheck = _customCheckStatus;
+    if (customCheck == null) {
+      return platformWatchConnectivity(pollInterval);
     }
+    return _pollCustomCheck(customCheck);
   }
 
-  static Future<ConnectivityStatus> _defaultCheckStatus() async {
-    try {
-      final interfaces = await NetworkInterface.list(
-        includeLoopback: false,
-        includeLinkLocal: false,
-      );
-      final hasRoutableAddress = interfaces.any(
-        (iface) => iface.addresses.any(
-          (addr) => !addr.isLoopback && !addr.isLinkLocal,
-        ),
-      );
-      if (!hasRoutableAddress) {
-        return ConnectivityStatus.offline;
-      }
-
-      // Confirm actual network route availability (handles virtual interfaces
-      // that remain assigned an IP during Airplane Mode on emulators).
-      final socket = await Socket.connect(
-        '1.1.1.1',
-        53,
-        timeout: const Duration(milliseconds: 800),
-      );
-      socket.destroy();
-      return ConnectivityStatus.online;
-    } catch (_) {
-      return ConnectivityStatus.offline;
+  Stream<ConnectivityStatus> _pollCustomCheck(
+    Future<ConnectivityStatus> Function() check,
+  ) async* {
+    yield await check();
+    await for (final _ in Stream<void>.periodic(pollInterval)) {
+      yield await check();
     }
   }
 }

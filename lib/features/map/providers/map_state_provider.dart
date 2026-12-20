@@ -1,10 +1,12 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
-import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 
 /// Optional local session storage injected in `main.dart` (null in pure widget tests).
 final mapSessionStorageProvider = Provider<MapSessionStorage?>((ref) => null);
@@ -29,6 +31,7 @@ final mapBearingProvider = NotifierProvider<MapBearingNotifier, double>(
 );
 
 class MapStateNotifier extends Notifier<MapState> {
+  static const BasemapConfig _basemapConfig = BasemapConfig.fromEnvironment();
   static const MonthYear defaultAlertMinMonth = MonthYear(2020, 1);
   static const MonthYear defaultAlertMaxMonth = MonthYear(2026, 10);
 
@@ -42,9 +45,12 @@ class MapStateNotifier extends Notifier<MapState> {
       defaultAlertMaxMonth,
       descending: true,
     );
+    final defaultBasemap = kIsWeb && !_basemapConfig.hasMapboxToken
+        ? BasemapMode.light
+        : BasemapMode.satellite;
     final defaultState = MapState(
       activeAoi: gmwDefaultBangladeshAoi,
-      basemap: BasemapMode.satellite,
+      basemap: defaultBasemap,
       activeSheetTab: MapSheetTab.layers,
       layerOrder: const [
         GmwLayerId.deforestationAlerts,
@@ -353,10 +359,30 @@ class MapStateNotifier extends Notifier<MapState> {
       }
     }
 
+    if (kIsWeb && !_basemapConfig.hasPlanetTfoApiKey) {
+      final mosaics = mergedLayers[GmwLayerId.monthlyMosaics];
+      if (mosaics != null && mosaics.enabled) {
+        mergedLayers[GmwLayerId.monthlyMosaics] = mosaics.copyWith(
+          enabled: false,
+        );
+      }
+    }
+
+    final resolvedBasemap =
+        kIsWeb &&
+            !_basemapConfig.hasMapboxToken &&
+            restored.basemap == BasemapMode.satellite
+        ? BasemapMode.light
+        : restored.basemap;
+    final resolvedTab =
+        kIsWeb && restored.activeSheetTab == MapSheetTab.offlineRegions
+        ? MapSheetTab.layers
+        : restored.activeSheetTab;
+
     return defaults.copyWith(
       activeAoi: restored.activeAoi,
-      basemap: restored.basemap,
-      activeSheetTab: restored.activeSheetTab,
+      basemap: resolvedBasemap,
+      activeSheetTab: resolvedTab,
       layerOrder: mergedOrder,
       layers: mergedLayers,
       savedCamera: restored.camera,
