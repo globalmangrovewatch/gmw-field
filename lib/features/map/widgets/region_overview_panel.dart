@@ -929,7 +929,7 @@ class _ExtentStatCard extends ConsumerWidget {
                           extentValue,
                           maxLines: 1,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: scheme.primary,
+                            color: GmwColors.mangroveExtent,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -1032,7 +1032,7 @@ class _NetChangeCard extends ConsumerWidget {
     final netIsPositive = (stats?.netChangeHa ?? 0) >= 0;
     final netColor = netIsPositive
         ? GmwColors.mangroveGain
-        : GmwColors.alertRed;
+        : GmwColors.mangroveLoss;
 
     final startPeriods = config.availablePrimaryPeriods;
     final endPeriods = filterSecondaryPeriods(config);
@@ -1207,7 +1207,7 @@ class _NetChangeCard extends ConsumerWidget {
                   key: const Key('stats_change_loss_box'),
                   label: 'Gross Loss',
                   value: lossLabel,
-                  valueColor: GmwColors.alertRed,
+                  valueColor: GmwColors.mangroveLoss,
                   backgroundColor: scheme.surfaceContainer,
                   padding: const EdgeInsets.symmetric(
                     horizontal: GmwSpacing.gutterSm,
@@ -1217,7 +1217,7 @@ class _NetChangeCard extends ConsumerWidget {
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
                   ),
                   valueStyle: theme.textTheme.bodyMedium?.copyWith(
-                    color: GmwColors.alertRed,
+                    color: GmwColors.mangroveLoss,
                     fontWeight: FontWeight.w500,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -1238,7 +1238,7 @@ class _NetChangeCard extends ConsumerWidget {
                   ),
                   Flexible(
                     flex: ((1 - gainRatio) * 100).round(),
-                    child: Container(color: GmwColors.alertRed),
+                    child: Container(color: GmwColors.mangroveLoss),
                   ),
                 ],
               ),

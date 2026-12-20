@@ -481,8 +481,54 @@ class MapStyleBuilder {
                 opacity: config.opacity,
               ),
             );
+          } else if (changeSrc.isVectorPmTiles) {
+            final startYear =
+                (int.tryParse(config.primaryPeriodValue ?? '') ?? 2015).clamp(
+                  1985,
+                  2024,
+                );
+            final endYear =
+                (int.tryParse(config.secondaryPeriodValue ?? '') ?? 2025).clamp(
+                  startYear + 1,
+                  2025,
+                );
+            final startIdx = startYear - 1985;
+            final endIdx = endYear - 1985;
+            final startSlice = <Object?>[
+              'slice',
+              ['get', 'm'],
+              startIdx,
+              startIdx + 1,
+            ];
+            final endSlice = <Object?>[
+              'slice',
+              ['get', 'm'],
+              endIdx,
+              endIdx + 1,
+            ];
+            layers.add({
+              'id': changeFillLayerId,
+              'type': 'fill',
+              'source': changeSourceId,
+              'source-layer': changeSrc.sourceLayer,
+              'layout': {'visibility': visibility},
+              'filter': ['!=', startSlice, endSlice],
+              'paint': {
+                'fill-color': [
+                  'case',
+                  [
+                    'all',
+                    ['==', startSlice, '0'],
+                    ['==', endSlice, '1'],
+                  ],
+                  '#A6CB10',
+                  '#EB6240',
+                ],
+                'fill-opacity': _roundOpacity(config.opacity),
+              },
+            });
           } else {
-            final layer = <String, Object?>{
+            layers.add({
               'id': changeFillLayerId,
               'type': 'fill',
               'source': changeSourceId,
@@ -492,18 +538,14 @@ class MapStyleBuilder {
                   'match',
                   ['get', 'change_type'],
                   'gain',
-                  '#679C42',
+                  '#A6CB10',
                   'loss',
-                  '#DC2626',
-                  '#679C42',
+                  '#EB6240',
+                  '#A6CB10',
                 ],
                 'fill-opacity': _roundOpacity(config.opacity),
               },
-            };
-            if (changeSrc.isVectorPmTiles) {
-              layer['source-layer'] = changeSrc.sourceLayer;
-            }
-            layers.add(layer);
+            });
           }
 
         case GmwLayerId.mangroveAge2025:

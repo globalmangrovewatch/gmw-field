@@ -55,6 +55,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   late BasemapMode _loadedBasemap;
   late List<GmwLayerId> _loadedOrder;
   String? _loadedExtentPeriod;
+  String? _loadedChangeStart;
+  String? _loadedChangeEnd;
   String? _loadedAlertsStart;
   String? _loadedAlertsEnd;
   String? _loadedMosaicsPeriod;
@@ -85,6 +87,12 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     _loadedExtentPeriod = initialState
         .layer(GmwLayerId.mangroveExtent)
         .primaryPeriodValue;
+    _loadedChangeStart = initialState
+        .layer(GmwLayerId.mangroveChange)
+        .primaryPeriodValue;
+    _loadedChangeEnd = initialState
+        .layer(GmwLayerId.mangroveChange)
+        .secondaryPeriodValue;
     _loadedAlertsStart = initialState
         .layer(GmwLayerId.deforestationAlerts)
         .primaryPeriodValue;
@@ -141,6 +149,12 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     final extentPeriod = mapState
         .layer(GmwLayerId.mangroveExtent)
         .primaryPeriodValue;
+    final changeStart = mapState
+        .layer(GmwLayerId.mangroveChange)
+        .primaryPeriodValue;
+    final changeEnd = mapState
+        .layer(GmwLayerId.mangroveChange)
+        .secondaryPeriodValue;
     final alertsStart = mapState
         .layer(GmwLayerId.deforestationAlerts)
         .primaryPeriodValue;
@@ -155,6 +169,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         mapState.basemap != _loadedBasemap ||
         !_listEquals(mapState.layerOrder, _loadedOrder) ||
         extentPeriod != _loadedExtentPeriod ||
+        changeStart != _loadedChangeStart ||
+        changeEnd != _loadedChangeEnd ||
         alertsStart != _loadedAlertsStart ||
         alertsEnd != _loadedAlertsEnd ||
         mosaicsPeriod != _loadedMosaicsPeriod ||
@@ -168,6 +184,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _loadedBasemap = mapState.basemap;
         _loadedOrder = List<GmwLayerId>.from(mapState.layerOrder);
         _loadedExtentPeriod = extentPeriod;
+        _loadedChangeStart = changeStart;
+        _loadedChangeEnd = changeEnd;
         _loadedAlertsStart = alertsStart;
         _loadedAlertsEnd = alertsEnd;
         _loadedMosaicsPeriod = mosaicsPeriod;

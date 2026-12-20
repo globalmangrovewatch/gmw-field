@@ -382,7 +382,7 @@ class _LayerLegend extends StatelessWidget {
           Text('Gain', style: labelStyle),
           const SizedBox(width: GmwSpacing.gutterLg),
           _pillSwatch(
-            color: GmwColors.alertRed,
+            color: GmwColors.mangroveLoss,
             borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterXs),

@@ -602,4 +602,98 @@ void main() {
     expect(catalog.basemapAsset!.whiteStyleUrl, endsWith('/styles/white.json'));
     expect(catalog.basemapAsset!.blackStyleUrl, endsWith('/styles/black.json'));
   });
+
+  test('discovers global Mangrove Net Change PMTiles collection (gmw-v4112-change) from root catalog', () async {
+    final tempDir = await Directory.systemTemp.createTemp('portolan_change_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final mockClient = MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/PortolanData/catalog.json') {
+        return http.Response(
+          jsonEncode({
+            'type': 'Catalog',
+            'id': 'gmw-cnf',
+            'stac_extensions': [
+              'https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json',
+            ],
+            'links': [
+              {
+                'rel': 'child',
+                'href': './gmw-v4112-change/collection.json',
+                'type': 'application/json',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (path == '/PortolanData/gmw-v4112-change/collection.json') {
+        return http.Response(
+          jsonEncode({
+            'type': 'Collection',
+            'id': 'gmw-v4112-change',
+            'assets': {
+              'visual': {
+                'href': './gmw_v4112_change.pmtiles',
+                'type': 'application/vnd.pmtiles',
+                'roles': ['visual'],
+              },
+              'style-default': {
+                'href': './styles/default.json',
+                'type': 'application/vnd.mapbox.style+json',
+                'roles': ['style', 'default'],
+              },
+            },
+          }),
+          200,
+        );
+      }
+      if (path == '/PortolanData/gmw-v4112-change/styles/default.json') {
+        return http.Response(
+          jsonEncode({
+            'version': 8,
+            'sources': {
+              'data': {
+                'type': 'vector',
+                'url': 'pmtiles://../gmw_v4112_change.pmtiles',
+              },
+            },
+            'layers': [
+              {
+                'id': 'mangrove-change-fill',
+                'type': 'fill',
+                'source': 'data',
+                'source-layer': 'mangrove_change',
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+
+    final service = PortolanCatalogService(
+      httpClient: mockClient,
+      assetBundle: _DiskAssetBundle(),
+      documentsDirectoryProvider: () async => tempDir,
+    );
+    final catalog = await service.loadCatalog(
+      overrideUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+    );
+
+    final change = catalog.layers[GmwLayerId.mangroveChange];
+    expect(change, isNotNull);
+    expect(change!.tileType, PortolanTileType.vector);
+    expect(change.sourceLayer, 'mangrove_change');
+    expect(
+      change.pmtilesUrl,
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-change/gmw_v4112_change.pmtiles',
+    );
+  });
 }

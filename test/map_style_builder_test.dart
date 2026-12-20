@@ -1106,4 +1106,138 @@ void main() {
       isFalse,
     );
   });
+
+  test('builds dynamic 41-year slice filter & Gain/Loss colors for Mangrove Net Change vector PMTiles', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const changeCatalog = PortolanCatalog(
+      catalogUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
+      title: 'GMW',
+      portolanVersion: '0.3.0',
+      updatedAt: '2026-12-19T00:00:00Z',
+      layers: {
+        GmwLayerId.mangroveChange: PortolanLayerAsset(
+          layerId: GmwLayerId.mangroveChange,
+          title: 'Mangrove Net Change',
+          tileType: PortolanTileType.vector,
+          pmtilesUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-change/gmw_v4112_change.pmtiles',
+          sourceLayer: 'mangrove_change',
+          estimatedMbPerAoi: 20,
+          updatedAt: '2026-12-19T00:00:00Z',
+        ),
+      },
+    );
+
+    final notifier = container.read(mapStateProvider.notifier);
+    notifier.toggleLayer(GmwLayerId.mangroveChange);
+    notifier.setLayerPrimaryPeriod(GmwLayerId.mangroveChange, '1985');
+    notifier.setLayerSecondaryPeriod(GmwLayerId.mangroveChange, '2025');
+
+    final style1985 = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: changeCatalog,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final changeSrc =
+        (style1985['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.changeSourceId]!
+            as Map<String, Object?>;
+    expect(changeSrc['type'], 'vector');
+    expect(
+      changeSrc['url'],
+      'pmtiles://https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-change/gmw_v4112_change.pmtiles',
+    );
+
+    final layer1985 = (style1985['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.changeFillLayerId);
+    expect(layer1985['source-layer'], 'mangrove_change');
+    expect(layer1985['filter'], [
+      '!=',
+      [
+        'slice',
+        ['get', 'm'],
+        0,
+        1,
+      ],
+      [
+        'slice',
+        ['get', 'm'],
+        40,
+        41,
+      ],
+    ]);
+    expect((layer1985['paint']! as Map<String, Object?>)['fill-color'], [
+      'case',
+      [
+        'all',
+        [
+          '==',
+          [
+            'slice',
+            ['get', 'm'],
+            0,
+            1,
+          ],
+          '0',
+        ],
+        [
+          '==',
+          [
+            'slice',
+            ['get', 'm'],
+            40,
+            41,
+          ],
+          '1',
+        ],
+      ],
+      '#A6CB10',
+      '#EB6240',
+    ]);
+
+    // Switch to 2000 -> 2020 and confirm slice indices update to 15..16 and 35..36.
+    notifier.setLayerPrimaryPeriod(GmwLayerId.mangroveChange, '2000');
+    notifier.setLayerSecondaryPeriod(GmwLayerId.mangroveChange, '2020');
+    final style2000 = jsonDecode(
+      builder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        portolanCatalog: changeCatalog,
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final layer2000 = (style2000['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.changeFillLayerId);
+    expect(layer2000['filter'], [
+      '!=',
+      [
+        'slice',
+        ['get', 'm'],
+        15,
+        16,
+      ],
+      [
+        'slice',
+        ['get', 'm'],
+        35,
+        36,
+      ],
+    ]);
+  });
 }
