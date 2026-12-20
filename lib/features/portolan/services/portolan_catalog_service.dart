@@ -88,6 +88,7 @@ class PortolanCatalogService {
     final layers = <GmwLayerId, PortolanLayerAsset>{};
     PortolanStatsAsset? statsAsset;
     PortolanBasemapAsset? basemapAsset;
+    PortolanStableMangrovesAsset? stableMangrovesAsset;
 
     final portolanVersion = _extractPortolanVersion(rootJson);
     final title =
@@ -125,6 +126,15 @@ class PortolanCatalogService {
           stacObj: childJson,
           baseUri: childUri,
         );
+        final discoveredStable = _extractStableMangrovesAsset(
+          stacObj: childJson,
+          baseUri: childUri,
+          discoveredStyle: discoveredStyle,
+        );
+        if (discoveredStable != null) {
+          stableMangrovesAsset ??= discoveredStable;
+          continue;
+        }
         final childLinks = (childJson['links'] as List<Object?>? ?? const [])
             .whereType<Map<String, Object?>>()
             .toList();
@@ -180,6 +190,7 @@ class PortolanCatalogService {
       layers: layers,
       statsAsset: statsAsset,
       basemapAsset: basemapAsset,
+      stableMangrovesAsset: stableMangrovesAsset,
     );
   }
 
@@ -223,6 +234,55 @@ class PortolanCatalogService {
       updatedAt: stacObj['updated'] as String? ?? '',
       whiteStyleUrl: whiteStyleUrl,
       blackStyleUrl: blackStyleUrl,
+    );
+  }
+
+  PortolanStableMangrovesAsset? _extractStableMangrovesAsset({
+    required Map<String, Object?> stacObj,
+    required Uri baseUri,
+    ({String? sourceLayer, String? pmtilesUrl, PortolanTileType? tileType})?
+    discoveredStyle,
+  }) {
+    final objId = _normalizeKey(stacObj['id'] as String? ?? '');
+    if (objId != 'gmwv4112stable' &&
+        objId != 'stablemangroves' &&
+        !objId.contains('gmwv4112stable')) {
+      return null;
+    }
+
+    String? pmtilesUrl = discoveredStyle?.pmtilesUrl;
+    if (pmtilesUrl == null || pmtilesUrl.isEmpty) {
+      final assets = stacObj['assets'] as Map<String, Object?>?;
+      if (assets != null) {
+        for (final entry in assets.entries) {
+          final asset = entry.value;
+          if (asset is! Map<String, Object?>) continue;
+          final href = asset['href'] as String?;
+          if (href == null || href.isEmpty) continue;
+          final mediaType = (asset['type'] as String? ?? '').toLowerCase();
+          if (href.toLowerCase().endsWith('.pmtiles') ||
+              mediaType.contains('pmtiles')) {
+            pmtilesUrl = _resolveHref(href, baseUri);
+            break;
+          }
+        }
+      }
+    }
+    if (pmtilesUrl == null || pmtilesUrl.isEmpty) return null;
+
+    final sourceLayer =
+        discoveredStyle?.sourceLayer ??
+        _inferSourceLayerStem(pmtilesUrl) ??
+        'gmw_v4112_stable';
+    final updatedAt =
+        stacObj['updated'] as String? ??
+        (stacObj['properties'] as Map<String, Object?>?)?['datetime']
+            as String? ??
+        '';
+    return PortolanStableMangrovesAsset(
+      pmtilesUrl: pmtilesUrl,
+      sourceLayer: sourceLayer,
+      updatedAt: updatedAt,
     );
   }
 

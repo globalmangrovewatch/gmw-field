@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
@@ -34,6 +35,10 @@ class MapStyleBuilder {
   static const String offlineBasemapLayerId = 'basemap-offline-raster';
   static const String defaultProtomapsPmTilesUrl =
       'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/protomaps-basemap-z13/protomaps_basemap_z13.pmtiles';
+  static const String defaultStableMangrovesPmTilesUrl =
+      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-stable/gmw_v4112_stable.pmtiles';
+  static const String defaultStableMangrovesSourceLayer = 'gmw_v4112_stable';
+  static const String stableSourceId = 'gmw_stable';
   static const String extentSourceId = 'gmw_extent';
   static const String extent2020SourceId = 'gmw_extent_2020';
   static const String changeSourceId = 'gmw_change';
@@ -54,6 +59,202 @@ class MapStyleBuilder {
   static const String alertsCircleLayerId = 'gmw-alerts-circle';
   static const String mosaicsOverlayLayerId = 'gmw-mosaics-overlay';
   static const String tidalMarshesLayerId = 'gmw-tidal-marshes-raster';
+  static const String animStableFillLayerId = 'gmw-anim-stable-fill';
+  static const String animChangeFillLayerId = 'gmw-anim-change-fill';
+
+  /// Builds a MapLibre GPU filter selecting every dynamic polygon in
+  /// `gmw_v4112_change` that had mangrove presence at any year in
+  /// `[startYear, currentYear]`.
+  static List<Object?> buildChangeAnimationFilter({
+    required int startYear,
+    required int currentYear,
+  }) {
+    final startIdx = (startYear - 1985).clamp(0, 40);
+    final currIdx = (currentYear - 1985).clamp(startIdx, 40);
+    return [
+      'in',
+      '1',
+      [
+        'slice',
+        ['get', 'm'],
+        startIdx,
+        currIdx + 1,
+      ],
+    ];
+  }
+
+  /// Builds a MapLibre GPU `case` color expression for `gmw_v4112_change`
+  /// coloring current mangroves by persistence/gain recency and lost mangroves
+  /// by loss recency — strictly relative to [startYear].
+  static List<Object?> buildChangeAnimationColorExpression({
+    required int startYear,
+    required int currentYear,
+  }) {
+    final startIdx = (startYear - 1985).clamp(0, 40);
+    final currIdx = (currentYear - 1985).clamp(startIdx, 40);
+    final currBit = <Object?>[
+      'slice',
+      ['get', 'm'],
+      currIdx,
+      currIdx + 1,
+    ];
+
+    if (currIdx == startIdx) {
+      return [
+        'case',
+        ['==', currBit, '1'],
+        '#006A65',
+        '#DC2626',
+      ];
+    }
+
+    final elapsed = currIdx - startIdx;
+    final presentExpr = <Object?>[
+      'case',
+      // Continuously mangrove from startYear through currentYear -> Persistent
+      [
+        '!',
+        [
+          'in',
+          '0',
+          [
+            'slice',
+            ['get', 'm'],
+            startIdx,
+            currIdx + 1,
+          ],
+        ],
+      ],
+      '#006A65',
+      if (elapsed >= 20) ...[
+        [
+          '!',
+          [
+            'in',
+            '0',
+            [
+              'slice',
+              ['get', 'm'],
+              currIdx - 20,
+              currIdx + 1,
+            ],
+          ],
+        ],
+        '#00857F',
+      ],
+      if (elapsed >= 10) ...[
+        [
+          '!',
+          [
+            'in',
+            '0',
+            [
+              'slice',
+              ['get', 'm'],
+              currIdx - 10,
+              currIdx + 1,
+            ],
+          ],
+        ],
+        '#00A39B',
+      ],
+      if (elapsed >= 5) ...[
+        [
+          '!',
+          [
+            'in',
+            '0',
+            [
+              'slice',
+              ['get', 'm'],
+              currIdx - 5,
+              currIdx + 1,
+            ],
+          ],
+        ],
+        '#00C5BD',
+      ],
+      if (elapsed >= 2) ...[
+        [
+          '!',
+          [
+            'in',
+            '0',
+            [
+              'slice',
+              ['get', 'm'],
+              currIdx - 2,
+              currIdx + 1,
+            ],
+          ],
+        ],
+        '#4CE0D2',
+      ],
+      '#99F6EE',
+    ];
+
+    final lostExpr = <Object?>[
+      'case',
+      [
+        'in',
+        '1',
+        [
+          'slice',
+          ['get', 'm'],
+          math.max(startIdx, currIdx - 2),
+          currIdx,
+        ],
+      ],
+      '#DC2626',
+      if (elapsed > 2) ...[
+        [
+          'in',
+          '1',
+          [
+            'slice',
+            ['get', 'm'],
+            math.max(startIdx, currIdx - 5),
+            currIdx,
+          ],
+        ],
+        '#EB6240',
+      ],
+      if (elapsed > 5) ...[
+        [
+          'in',
+          '1',
+          [
+            'slice',
+            ['get', 'm'],
+            math.max(startIdx, currIdx - 10),
+            currIdx,
+          ],
+        ],
+        '#F59E0B',
+      ],
+      if (elapsed > 10) ...[
+        [
+          'in',
+          '1',
+          [
+            'slice',
+            ['get', 'm'],
+            math.max(startIdx, currIdx - 20),
+            currIdx,
+          ],
+        ],
+        '#FCD34D',
+      ],
+      '#FEF08A',
+    ];
+
+    return [
+      'case',
+      ['==', currBit, '1'],
+      presentExpr,
+      lostExpr,
+    ];
+  }
 
   /// Generates a complete MapLibre Style v8 JSON string.
   String buildStyleJson(
@@ -64,6 +265,7 @@ class MapStyleBuilder {
     ResolvedOfflineSources offlineSources = const ResolvedOfflineSources(),
     Map<GmwLayerId, String> localPackPmTiles = const {},
     ConnectivityStatus connectivity = ConnectivityStatus.offline,
+    ChangeAnimationState animation = const ChangeAnimationState(),
   }) {
     final (
       String bgColor,
@@ -240,6 +442,19 @@ class MapStyleBuilder {
     if (tidalMarshesSrc.isPmTiles) {
       sources[tidalMarshesSourceId] = tidalMarshesSrc.toMapLibreSource();
     }
+    String? stableSourceLayer;
+    if (connectivity == ConnectivityStatus.online) {
+      final stableAsset = portolanCatalog?.stableMangrovesAsset;
+      final stableUrl = stableAsset?.isRemote == true
+          ? stableAsset!.pmtilesUrl
+          : defaultStableMangrovesPmTilesUrl;
+      stableSourceLayer =
+          stableAsset?.sourceLayer ?? defaultStableMangrovesSourceLayer;
+      sources[stableSourceId] = {
+        'type': 'vector',
+        'url': 'pmtiles://$stableUrl',
+      };
+    }
     // Resolve Protomaps vector basemap (white/black) for Light & Dark modes.
     final isVectorBasemapMode =
         state.basemap == BasemapMode.light || state.basemap == BasemapMode.dark;
@@ -384,7 +599,9 @@ class MapStyleBuilder {
     // 2. GMW Data Overlays (bottom-to-top = reverse of UI layer order)
     for (final layerId in state.layerOrder.reversed) {
       final config = state.layer(layerId);
-      final visibility = config.enabled ? 'visible' : 'none';
+      final visibility = (config.enabled && !animation.isActive)
+          ? 'visible'
+          : 'none';
 
       switch (layerId) {
         case GmwLayerId.mangroveExtent:
@@ -783,6 +1000,39 @@ class MapStyleBuilder {
             );
           }
       }
+    }
+
+    // 2b. Change Since <startYear> GPU Animation Layers (spatially disjoint)
+    if (sources.containsKey(stableSourceId) && stableSourceLayer != null) {
+      layers.add({
+        'id': animStableFillLayerId,
+        'type': 'fill',
+        'source': stableSourceId,
+        'source-layer': stableSourceLayer,
+        'layout': {'visibility': animation.isActive ? 'visible' : 'none'},
+        'paint': {'fill-color': '#006A65', 'fill-opacity': 0.95},
+      });
+    }
+    if (changeSrc.isVectorPmTiles) {
+      layers.add({
+        'id': animChangeFillLayerId,
+        'type': 'fill',
+        'source': changeSourceId,
+        'source-layer': changeSrc.sourceLayer,
+        'layout': {'visibility': animation.isActive ? 'visible' : 'none'},
+        'filter': buildChangeAnimationFilter(
+          startYear: animation.startYear,
+          currentYear: animation.currentYear,
+        ),
+        'paint': {
+          'fill-color': buildChangeAnimationColorExpression(
+            startYear: animation.startYear,
+            currentYear: animation.currentYear,
+          ),
+          'fill-color-transition': {'duration': 0},
+          'fill-opacity': 0.95,
+        },
+      });
     }
 
     // 3. GPS User Location Puck (always on top)

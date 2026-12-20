@@ -7,6 +7,7 @@ import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/widgets/period_selector.dart';
 import 'package:material_ui/material_ui.dart';
@@ -353,6 +354,29 @@ class _LayerCard extends ConsumerWidget {
                   );
                 },
               ),
+            if (config.id == GmwLayerId.mangroveChange) ...[
+              const SizedBox(height: GmwSpacing.gutterSm),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  key: const Key('btn_animate_change_layers'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, GmwSpacing.touchTarget),
+                  ),
+                  onPressed: () {
+                    final s =
+                        int.tryParse(config.primaryPeriodValue ?? '') ?? 2015;
+                    final e =
+                        int.tryParse(config.secondaryPeriodValue ?? '') ?? 2025;
+                    ref
+                        .read(changeAnimationProvider.notifier)
+                        .startAnimation(startYear: s, endYear: e);
+                  },
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Animate Change'),
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: GmwSpacing.gutterSm),
           Divider(height: 1, color: scheme.outlineVariant),

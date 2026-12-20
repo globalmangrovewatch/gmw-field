@@ -8,8 +8,10 @@ import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/location_service.dart';
+import 'package:gmw_mobile/features/map/widgets/change_animation_bar.dart';
 import 'package:gmw_mobile/features/map/widgets/gmw_map_canvas.dart';
 import 'package:gmw_mobile/features/map/widgets/layers_panel.dart';
 import 'package:gmw_mobile/features/map/widgets/map_action_fabs.dart';
@@ -143,9 +145,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
       expandedPackIdsProvider,
       (_, _) => _scheduleSessionSave(),
     );
+    ref.listen<bool>(changeAnimationProvider.select((s) => s.isActive), (
+      previous,
+      next,
+    ) {
+      if (!(previous ?? false) && next && _sheetController.isAttached) {
+        unawaited(
+          _sheetController.animateTo(
+            _minSheetSize,
+            duration: GmwMotion.stateChangeDuration,
+            curve: GmwMotion.stateChangeCurve,
+          ),
+        );
+      }
+    });
 
     final scheme = Theme.of(context).colorScheme;
     final catalogAsync = ref.watch(localDataCatalogProvider);
+    final isAnimActive = ref.watch(
+      changeAnimationProvider.select((s) => s.isActive),
+    );
     final activeTab = ref.watch(
       mapStateProvider.select((s) => s.activeSheetTab),
     );
@@ -323,6 +342,30 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     bottom: bottomPadding + GmwSpacing.pageMargin,
                     child: const _MapAttributionChip(),
                   ),
+
+                  // 2e. Floating Change Since <startYear> Timeline Bar
+                  if (isAnimActive)
+                    AnimatedPositioned(
+                      duration: GmwMotion.stateChangeDuration,
+                      curve: GmwMotion.stateChangeCurve,
+                      left: _sidebarOpen
+                          ? GmwSpacing.pageMargin +
+                                _desktopSidebarWidth +
+                                GmwSpacing.pageMargin
+                          : GmwSpacing.pageMargin,
+                      right: constraints.maxWidth >= 1080
+                          ? 180.0
+                          : GmwSpacing.pageMargin,
+                      bottom: constraints.maxWidth >= 1080
+                          ? bottomPadding + GmwSpacing.pageMargin
+                          : bottomPadding + 52.0,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: const ChangeAnimationBar(),
+                        ),
+                      ),
+                    ),
                 ] else ...[
                   // 2. Top-right North Arrow & GPS Locate controls below search bar
                   Positioned(
@@ -331,11 +374,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     child: mapControls,
                   ),
 
-                  // 3. Bottom-left basemap attribution pill tracking above sheet
+                  // 3. Bottom-left attribution pill (or full-width Animation Bar) tracking above sheet
                   ValueListenableBuilder<double>(
                     valueListenable: _sheetExtent,
                     builder: (context, extent, child) {
-                      const chipHeight = 32.0;
+                      final chipHeight = isAnimActive ? 148.0 : 32.0;
                       final upperBound = screenHeight > GmwSpacing.gutterLg
                           ? screenHeight
                           : GmwSpacing.gutterLg;
@@ -348,6 +391,15 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         GmwSpacing.gutterMd,
                         maxBottom,
                       );
+
+                      if (isAnimActive) {
+                        return Positioned(
+                          left: GmwSpacing.pageMargin,
+                          right: GmwSpacing.pageMargin,
+                          bottom: clampedBottom,
+                          child: const ChangeAnimationBar(),
+                        );
+                      }
 
                       return Positioned(
                         left: GmwSpacing.pageMargin,

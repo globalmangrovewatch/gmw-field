@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
@@ -113,6 +114,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       planetMosaics: planetMosaics,
       offlineSources: offlineSources,
       connectivity: connectivity,
+      animation: ref.read(changeAnimationProvider),
     );
     if (portolan != null || planetMosaics.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -200,6 +202,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           planetMosaics: planetMosaics,
           offlineSources: offlineSources,
           connectivity: connectivity,
+          animation: ref.read(changeAnimationProvider),
         );
       });
     } else {
@@ -258,6 +261,20 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             ),
           ),
         );
+      }
+
+      // Keep active Change Animation bounds synced if the user edits Start/End Year.
+      final prevChange = previous.layer(GmwLayerId.mangroveChange);
+      final nextChange = next.layer(GmwLayerId.mangroveChange);
+      if (prevChange.primaryPeriodValue != nextChange.primaryPeriodValue ||
+          prevChange.secondaryPeriodValue != nextChange.secondaryPeriodValue) {
+        final s = int.tryParse(nextChange.primaryPeriodValue ?? '');
+        final e = int.tryParse(nextChange.secondaryPeriodValue ?? '');
+        if (s != null && e != null) {
+          ref
+              .read(changeAnimationProvider.notifier)
+              .syncBounds(startYear: s, endYear: e);
+        }
       }
 
       _rebuildStyleIfNeeded(
@@ -368,6 +385,11 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       );
     });
 
+    ref.listen<ChangeAnimationState>(changeAnimationProvider, (_, next) {
+      // Zero-reload GPU frame update: mutate filter/color/visibility in place.
+      _applyLayerProperties(ref.read(mapStateProvider), next);
+    });
+
     return MapLibreMap(
       options: MapOptions(
         style: MapStyle.json(_styleJson),
@@ -426,57 +448,94 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     }
   }
 
-  void _applyLayerProperties(MapState state) {
+  void _applyLayerProperties(
+    MapState state, [
+    ChangeAnimationState? animation,
+  ]) {
     final style = _styleController;
     if (style == null) return;
+    final ChangeAnimationState anim =
+        animation ?? ref.read(changeAnimationProvider);
 
     style.batch(() {
+      final extent = state.layer(GmwLayerId.mangroveExtent);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.extentFillLayerId,
-        config: state.layer(GmwLayerId.mangroveExtent),
+        config: anim.isActive ? extent.copyWith(enabled: false) : extent,
         fillMultiplier: 1.0,
       );
       if (style.layers[MapStyleBuilder.extentOutlineLayerId]
           case final LineStyleLayer lineLayer) {
-        final extent = state.layer(GmwLayerId.mangroveExtent);
         lineLayer
-          ..visible = extent.enabled
+          ..visible = extent.enabled && !anim.isActive
           ..opacity = Expression.literal(extent.opacity);
       }
 
+      final extent2020 = state.layer(GmwLayerId.mangroveExtent2020);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.extent2020FillLayerId,
-        config: state.layer(GmwLayerId.mangroveExtent2020),
+        config: anim.isActive
+            ? extent2020.copyWith(enabled: false)
+            : extent2020,
         fillMultiplier: 1.0,
       );
       if (style.layers[MapStyleBuilder.extent2020OutlineLayerId]
           case final LineStyleLayer lineLayer) {
-        final extent2020 = state.layer(GmwLayerId.mangroveExtent2020);
         lineLayer
-          ..visible = extent2020.enabled
+          ..visible = extent2020.enabled && !anim.isActive
           ..opacity = Expression.literal(extent2020.opacity);
       }
 
+      final change = state.layer(GmwLayerId.mangroveChange);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.changeFillLayerId,
-        config: state.layer(GmwLayerId.mangroveChange),
+        config: anim.isActive ? change.copyWith(enabled: false) : change,
         fillMultiplier: 1.0,
       );
 
+      if (style.layers[MapStyleBuilder.animStableFillLayerId]
+          case final FillStyleLayer stableLayer) {
+        stableLayer.visible = anim.isActive;
+      }
+
+      if (style.layers[MapStyleBuilder.animChangeFillLayerId]
+          case final FillStyleLayer animChangeLayer) {
+        animChangeLayer.visible = anim.isActive;
+        if (anim.isActive) {
+          animChangeLayer
+            ..filter = Expression<bool>.raw(
+              MapStyleBuilder.buildChangeAnimationFilter(
+                startYear: anim.startYear,
+                currentYear: anim.currentYear,
+              ),
+            )
+            ..color = Expression<Color>.raw(
+              MapStyleBuilder.buildChangeAnimationColorExpression(
+                startYear: anim.startYear,
+                currentYear: anim.currentYear,
+              ),
+            );
+        }
+      }
+
+      final age2025 = state.layer(GmwLayerId.mangroveAge2025);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.age2025FillLayerId,
-        config: state.layer(GmwLayerId.mangroveAge2025),
+        config: anim.isActive ? age2025.copyWith(enabled: false) : age2025,
         fillMultiplier: 1.0,
       );
 
+      final yearsSinceLoss = state.layer(GmwLayerId.yearsSinceLoss);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.yearsSinceLossFillLayerId,
-        config: state.layer(GmwLayerId.yearsSinceLoss),
+        config: anim.isActive
+            ? yearsSinceLoss.copyWith(enabled: false)
+            : yearsSinceLoss,
         fillMultiplier: 1.0,
       );
 
@@ -484,22 +543,26 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       if (style.layers[MapStyleBuilder.alertsCircleLayerId]
           case final CircleStyleLayer alertsLayer) {
         alertsLayer
-          ..visible = alerts.enabled
+          ..visible = alerts.enabled && !anim.isActive
           ..opacity = Expression.literal(alerts.opacity)
           ..strokeOpacity = Expression.literal(alerts.opacity);
       }
 
+      final mosaics = state.layer(GmwLayerId.monthlyMosaics);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.mosaicsOverlayLayerId,
-        config: state.layer(GmwLayerId.monthlyMosaics),
+        config: anim.isActive ? mosaics.copyWith(enabled: false) : mosaics,
         fillMultiplier: 1.0,
       );
 
+      final tidalMarshes = state.layer(GmwLayerId.tidalMarshes);
       _updateLayerOpacity(
         style: style,
         layerId: MapStyleBuilder.tidalMarshesLayerId,
-        config: state.layer(GmwLayerId.tidalMarshes),
+        config: anim.isActive
+            ? tidalMarshes.copyWith(enabled: false)
+            : tidalMarshes,
         fillMultiplier: 1.0,
       );
     });
