@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/config/basemap_config.dart';
@@ -14,6 +14,63 @@ import 'package:gmw_mobile/features/map/widgets/period_selector.dart';
 import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Rounds a positive value up tightly to the next clean decimal step so charts
+/// fit their actual data bounds without excessive empty whitespace.
+///
+/// Examples: `57,588 -> 60,000`, `263,794 -> 270,000`, `4,034 -> 4,100`.
+double _tightCeil(double value) {
+  if (value <= 0) return 0.0;
+  if (value < 10) {
+    return value <= 1.0 ? (value * 10).ceil() / 10.0 : value.ceilToDouble();
+  }
+  final mag = math.pow(10, (math.log(value) / math.ln10).floor()).toDouble();
+  final unit = (value / mag < 5.0) ? (mag / 10.0) : mag;
+  return (value / unit).ceil() * unit;
+}
+
+/// Picks a clean human-readable gridline interval for [span].
+double _niceGridStep(double span, {int targetDivisions = 4}) {
+  if (span <= 0) return 5.0;
+  final rawStep = span / targetDivisions;
+  final mag = math.pow(10, (math.log(rawStep) / math.ln10).floor()).toDouble();
+  final normalized = rawStep / mag;
+  final double niceNorm;
+  if (normalized <= 1.0) {
+    niceNorm = 1.0;
+  } else if (normalized <= 2.0) {
+    niceNorm = 2.0;
+  } else if (normalized <= 2.5) {
+    niceNorm = 2.5;
+  } else if (normalized <= 5.0) {
+    niceNorm = 5.0;
+  } else {
+    niceNorm = 10.0;
+  }
+  return niceNorm * mag;
+}
+
+/// Tight asymmetric `[yMin, yMax]` bounds (anchored to include `0`) for the
+/// Mangrove Net Change chart.
+@visibleForTesting
+({double yMin, double yMax}) computeTightNetChangeAxisBounds({
+  required double rawMin,
+  required double rawMax,
+}) {
+  final yMax = _tightCeil(math.max(0.0, rawMax));
+  final yMin = -_tightCeil(math.max(0.0, -rawMin));
+  if (yMax == 0.0 && yMin == 0.0) {
+    return (yMin: -10.0, yMax: 10.0);
+  }
+  return (yMin: yMin, yMax: yMax);
+}
+
+/// Tight upper y-axis bound for the Mangrove Disturbance Alerts chart.
+@visibleForTesting
+double computeTightAlertsYMax(int maxCount) {
+  if (maxCount <= 0) return 10.0;
+  return _tightCeil(maxCount.toDouble());
+}
 
 /// Center gap matching [GmwPeriodRangeSelector]'s 16px arrow icon plus
 /// `gutterXs` horizontal padding so all 2-column boxes align pixel-for-pixel.
@@ -633,32 +690,11 @@ class _AlertsTimeSeriesPainter extends CustomPainter {
     return GmwColors.alertMagenta;
   }
 
-  static double _niceYMax(int maxCount) {
-    if (maxCount <= 0) return 10;
-    const tickCount = 3;
-    final rawStep = maxCount / tickCount;
-    final magnitude = math.pow(10, (math.log(rawStep) / math.ln10).floor());
-    final normalized = rawStep / magnitude;
-    final double niceNormalized;
-    if (normalized <= 1) {
-      niceNormalized = 1;
-    } else if (normalized <= 2) {
-      niceNormalized = 2;
-    } else if (normalized <= 2.5) {
-      niceNormalized = 2.5;
-    } else if (normalized <= 5) {
-      niceNormalized = 5;
-    } else {
-      niceNormalized = 10;
-    }
-    return niceNormalized * magnitude * tickCount;
-  }
-
   static String _formatYLabel(double value) {
-    if (value == 0) return '0';
+    if (value.abs() < 1e-9) return '0';
     if (value >= 1000) {
       final k = value / 1000;
-      if ((k - k.roundToDouble()).abs() < 0.05) {
+      if ((k - k.roundToDouble()).abs() < 0.01) {
         return '${k.round()}k';
       }
       return '${k.toStringAsFixed(1)}k';
@@ -670,41 +706,71 @@ class _AlertsTimeSeriesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (series.isEmpty || size.width <= 0 || size.height <= 0) return;
 
-    const leftPadding = 36.0;
-    const rightPadding = 6.0;
-    const topPadding = 6.0;
-    const bottomPadding = 22.0;
-
-    const chartLeft = leftPadding;
-    final chartRight = size.width - rightPadding;
-    const chartTop = topPadding;
-    final chartBottom = size.height - bottomPadding;
-    final chartWidth = chartRight - chartLeft;
-    final chartHeight = chartBottom - chartTop;
-    if (chartWidth <= 0 || chartHeight <= 0) return;
-
     var maxCount = 0;
     for (final p in series) {
       if (p.count > maxCount) maxCount = p.count;
     }
-    final yMax = _niceYMax(maxCount);
+    final yMax = computeTightAlertsYMax(maxCount);
 
-    // 1. Horizontal gridlines & Y-axis labels (0, 1/3, 2/3, max)
+    const rightPadding = 6.0;
+    const topPadding = 6.0;
+    const bottomPadding = 22.0;
+    const chartTop = topPadding;
+    final chartBottom = size.height - bottomPadding;
+    final chartHeight = chartBottom - chartTop;
+    if (chartHeight <= 0) return;
+
+    double yForValue(double value) {
+      final ratio = (value / yMax).clamp(0.0, 1.0);
+      return chartBottom - ratio * chartHeight;
+    }
+
+    // Build tight, non-overlapping y-axis ticks: always 0 and yMax, plus
+    // clean round intermediate multiples that have >= 18px vertical clearance.
+    const minLabelGap = 18.0;
+    final yTicks = <double>[0.0, yMax];
+    final gridStep = _niceGridStep(yMax, targetDivisions: 4);
+    if (gridStep > 0) {
+      for (var tick = gridStep; tick < yMax; tick += gridStep) {
+        final y = yForValue(tick);
+        final tooClose = yTicks.any(
+          (existing) => (yForValue(existing) - y).abs() < minLabelGap,
+        );
+        if (!tooClose) {
+          yTicks.add(tick);
+        }
+      }
+    }
+    yTicks.sort();
+
+    final yPainters = <TextPainter>[];
+    var maxYLabelWidth = 0.0;
+    for (final tick in yTicks) {
+      final tp = TextPainter(
+        text: TextSpan(text: _formatYLabel(tick), style: axisLabelStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      yPainters.add(tp);
+      if (tp.width > maxYLabelWidth) {
+        maxYLabelWidth = tp.width;
+      }
+    }
+
+    final chartLeft = math.max(32.0, maxYLabelWidth + 8.0);
+    final chartRight = size.width - rightPadding;
+    final chartWidth = chartRight - chartLeft;
+    if (chartWidth <= 0) return;
+
+    // 1. Horizontal gridlines & Y-axis labels
     final gridPaint = Paint()
       ..color = gridColor
       ..strokeWidth = 1.0;
 
-    const tickDivisions = 3;
-    for (var i = 0; i <= tickDivisions; i++) {
-      final fraction = i / tickDivisions;
-      final y = chartBottom - fraction * chartHeight;
+    for (var i = 0; i < yTicks.length; i++) {
+      final y = yForValue(yTicks[i]);
       canvas.drawLine(Offset(chartLeft, y), Offset(chartRight, y), gridPaint);
-
-      final labelText = _formatYLabel(yMax * fraction);
-      final tp = TextPainter(
-        text: TextSpan(text: labelText, style: axisLabelStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final tp = yPainters[i];
       tp.paint(canvas, Offset(chartLeft - tp.width - 6, y - tp.height / 2));
     }
 
@@ -714,10 +780,7 @@ class _AlertsTimeSeriesPainter extends CustomPainter {
       return chartLeft + (index / (series.length - 1)) * chartWidth;
     }
 
-    double yForCount(int count) {
-      final ratio = (count / yMax).clamp(0.0, 1.0);
-      return chartBottom - ratio * chartHeight;
-    }
+    double yForCount(int count) => yForValue(count.toDouble());
 
     final points = <Offset>[
       for (var i = 0; i < series.length; i++)
@@ -1034,6 +1097,8 @@ class _NetChangeCard extends ConsumerWidget {
     final gainLabel = stats?.formattedGain ?? aoi.gainLabel;
     final lossLabel = stats?.formattedLoss ?? aoi.lossLabel;
     final gainRatio = stats?.gainRatio ?? aoi.gainRatio;
+    final changeSeries =
+        stats?.netChangeYearlySeries ?? const <NetChangeYearlyPoint>[];
     final netIsPositive = (stats?.netChangeHa ?? 0) >= 0;
     final netColor = netIsPositive
         ? GmwColors.mangroveGain
@@ -1231,27 +1296,444 @@ class _NetChangeCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: GmwSpacing.gutterMd),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(GmwRadii.full),
-            child: SizedBox(
-              height: 10,
-              child: Row(
-                children: [
-                  Flexible(
-                    flex: (gainRatio * 100).round(),
-                    child: Container(color: GmwColors.mangroveGain),
-                  ),
-                  Flexible(
-                    flex: ((1 - gainRatio) * 100).round(),
-                    child: Container(color: GmwColors.mangroveLoss),
-                  ),
-                ],
+          if (changeSeries.length >= 2)
+            _NetChangeTimeSeriesChart(
+              key: const Key('net_change_timeseries_chart'),
+              series: changeSeries,
+            )
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(GmwRadii.full),
+              child: SizedBox(
+                height: 10,
+                child: Row(
+                  children: [
+                    Flexible(
+                      flex: (gainRatio * 100).round(),
+                      child: Container(color: GmwColors.mangroveGain),
+                    ),
+                    Flexible(
+                      flex: ((1 - gainRatio) * 100).round(),
+                      child: Container(color: GmwColors.mangroveLoss),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Diverging bar (annual Gain / Loss) + cumulative Net result line chart in ha.
+class _NetChangeTimeSeriesChart extends StatelessWidget {
+  const _NetChangeTimeSeriesChart({super.key, required this.series});
+
+  final List<NetChangeYearlyPoint> series;
+
+  static const Color _netLineColor = Color(0xFF2B2D2F);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final legendStyle = theme.textTheme.labelSmall?.copyWith(
+      color: scheme.onSurface,
+      fontWeight: FontWeight.w600,
+    );
+    final axisLabelStyle = theme.textTheme.labelSmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontSize: 10.5,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(GmwRadii.md),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _NetChangeLegendItem(
+                      marker: Container(
+                        width: 5,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: GmwColors.mangroveGain,
+                          borderRadius: BorderRadius.circular(GmwRadii.full),
+                        ),
+                      ),
+                      label: 'Gain',
+                      style: legendStyle,
+                    ),
+                    _NetChangeLegendItem(
+                      marker: Container(
+                        width: 5,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: GmwColors.mangroveLoss,
+                          borderRadius: BorderRadius.circular(GmwRadii.full),
+                        ),
+                      ),
+                      label: 'Loss',
+                      style: legendStyle,
+                    ),
+                    _NetChangeLegendItem(
+                      marker: Container(
+                        width: 1.8,
+                        height: 13,
+                        color: _netLineColor,
+                      ),
+                      label: 'Net result',
+                      style: legendStyle,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: GmwSpacing.gutterXs),
+              Text(
+                'ha',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: GmwSpacing.gutterSm),
+          SizedBox(
+            height: 168,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _NetChangeTimeSeriesPainter(
+                series: series,
+                gridColor: scheme.outlineVariant.withValues(alpha: 0.7),
+                zeroGridColor: scheme.outlineVariant,
+                labelStyle:
+                    axisLabelStyle ??
+                    TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
+                netLineColor: _netLineColor,
               ),
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _NetChangeLegendItem extends StatelessWidget {
+  const _NetChangeLegendItem({
+    required this.marker,
+    required this.label,
+    required this.style,
+  });
+
+  final Widget marker;
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        marker,
+        const SizedBox(width: 5),
+        Text(label, style: style),
+      ],
+    );
+  }
+}
+
+class _NetChangeTimeSeriesPainter extends CustomPainter {
+  const _NetChangeTimeSeriesPainter({
+    required this.series,
+    required this.gridColor,
+    required this.zeroGridColor,
+    required this.labelStyle,
+    required this.netLineColor,
+  });
+
+  final List<NetChangeYearlyPoint> series;
+  final Color gridColor;
+  final Color zeroGridColor;
+  final TextStyle labelStyle;
+  final Color netLineColor;
+
+  static String _formatHaTick(double value, {required bool useCompactK}) {
+    if (value.abs() < 1e-9) return '0';
+    final neg = value < 0;
+    final absVal = value.abs();
+    final String body;
+    if (useCompactK) {
+      final k = absVal / 1000.0;
+      if ((k - k.roundToDouble()).abs() < 0.01) {
+        body = '${_formatIntWithCommas(k.round())}k';
+      } else {
+        body = '${k.toStringAsFixed(1)}k';
+      }
+    } else if (absVal >= 10) {
+      body = _formatIntWithCommas(absVal.round());
+    } else {
+      body = absVal == absVal.roundToDouble()
+          ? absVal.toInt().toString()
+          : absVal.toStringAsFixed(1);
+    }
+    return neg ? '-$body' : body;
+  }
+
+  static String _formatIntWithCommas(int value) {
+    final s = value.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) {
+        buf.write(',');
+      }
+      buf.write(s[i]);
+    }
+    return buf.toString();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (series.length < 2 || size.width <= 0 || size.height <= 0) return;
+
+    var rawMax = 0.0;
+    var rawMin = 0.0;
+    for (final p in series) {
+      rawMax = math.max(rawMax, p.annualGainHa);
+      rawMax = math.max(rawMax, p.cumulativeNetHa);
+      rawMin = math.min(rawMin, p.annualLossHa);
+      rawMin = math.min(rawMin, p.cumulativeNetHa);
+    }
+
+    final bounds = computeTightNetChangeAxisBounds(
+      rawMin: rawMin,
+      rawMax: rawMax,
+    );
+    final yMax = bounds.yMax;
+    final yMin = bounds.yMin;
+    final ySpan = yMax - yMin;
+    if (ySpan <= 0) return;
+
+    const plotLeft = 2.0;
+    const plotTop = 8.0;
+    const xAxisHeight = 20.0;
+    final plotBottom = size.height - xAxisHeight;
+    final plotHeight = plotBottom - plotTop;
+    if (plotHeight <= 0) return;
+
+    double yFor(double value) {
+      final normalized = (yMax - value) / ySpan;
+      return plotTop + normalized.clamp(0.0, 1.0) * plotHeight;
+    }
+
+    // Build tight, non-overlapping y-axis ticks: always keep yMax, 0, yMin,
+    // plus clean round intermediate multiples with >= 18px vertical clearance.
+    const minLabelGap = 18.0;
+    final yTicks = <double>[if (yMax > 0) yMax, 0.0, if (yMin < 0) yMin];
+    final gridStep = _niceGridStep(ySpan, targetDivisions: 4);
+    if (gridStep > 0) {
+      final minK = (yMin / gridStep).ceil();
+      final maxK = (yMax / gridStep).floor();
+      for (var k = maxK; k >= minK; k--) {
+        if (k == 0) continue;
+        final tick = k * gridStep;
+        if (tick <= yMin || tick >= yMax) continue;
+        final y = yFor(tick);
+        final tooClose = yTicks.any(
+          (existing) => (yFor(existing) - y).abs() < minLabelGap,
+        );
+        if (!tooClose) {
+          yTicks.add(tick);
+        }
+      }
+    }
+    yTicks.sort((a, b) => b.compareTo(a));
+
+    final useCompactK = math.max(yMax.abs(), yMin.abs()) >= 100000;
+
+    // Measure right-side y-axis labels so large numbers never clip.
+    final yPainters = <TextPainter>[];
+    var maxYLabelWidth = 0.0;
+    for (final tick in yTicks) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: _formatHaTick(tick, useCompactK: useCompactK),
+          style: labelStyle,
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      yPainters.add(tp);
+      if (tp.width > maxYLabelWidth) {
+        maxYLabelWidth = tp.width;
+      }
+    }
+
+    const rightAxisGap = 8.0;
+    final plotRight = (size.width - maxYLabelWidth - rightAxisGap).clamp(
+      plotLeft + 24.0,
+      size.width,
+    );
+    final plotWidth = plotRight - plotLeft;
+    if (plotWidth <= 0) return;
+
+    final zeroY = yFor(0.0);
+
+    // 1. Dashed horizontal gridlines & right-aligned y-axis ticks.
+    for (var i = 0; i < yTicks.length; i++) {
+      final tick = yTicks[i];
+      final y = yFor(tick);
+      final isZero = tick == 0.0;
+      final dashPaint = Paint()
+        ..color = isZero ? zeroGridColor : gridColor
+        ..strokeWidth = isZero ? 1.1 : 1.0;
+
+      const dashWidth = 3.5;
+      const dashGap = 5.0;
+      var x = plotLeft;
+      while (x < plotRight) {
+        final endX = math.min(x + dashWidth, plotRight);
+        canvas.drawLine(Offset(x, y), Offset(endX, y), dashPaint);
+        x += dashWidth + dashGap;
+      }
+
+      final tp = yPainters[i];
+      tp.paint(canvas, Offset(size.width - tp.width, y - tp.height / 2.0));
+    }
+
+    // 2. Diverging annual bars (green Gain above 0, orange-red Loss below 0).
+    final n = series.length;
+    final slotWidth = plotWidth / n;
+    final barWidth = (slotWidth * 0.92).clamp(2.0, 22.0);
+    final halfBar = barWidth / 2.0;
+    double xFor(int index) {
+      if (n <= 1) return plotLeft + plotWidth / 2.0;
+      final usableWidth = math.max(1.0, plotWidth - barWidth);
+      return plotLeft + halfBar + (index / (n - 1)) * usableWidth;
+    }
+
+    final gainPaint = Paint()
+      ..color = GmwColors.mangroveGain
+      ..style = PaintingStyle.fill;
+    final lossPaint = Paint()
+      ..color = GmwColors.mangroveLoss
+      ..style = PaintingStyle.fill;
+
+    for (var i = 1; i < n; i++) {
+      final p = series[i];
+      final cx = xFor(i);
+      if (p.annualGainHa > 0) {
+        final topY = yFor(p.annualGainHa);
+        canvas.drawRect(
+          Rect.fromLTRB(cx - halfBar, topY, cx + halfBar, zeroY),
+          gainPaint,
+        );
+      }
+      if (p.annualLossHa < 0) {
+        final bottomY = yFor(p.annualLossHa);
+        canvas.drawRect(
+          Rect.fromLTRB(cx - halfBar, zeroY, cx + halfBar, bottomY),
+          lossPaint,
+        );
+      }
+    }
+
+    // 3. Cumulative Net result polyline.
+    final netPath = Path();
+    for (var i = 0; i < n; i++) {
+      final pt = Offset(xFor(i), yFor(series[i].cumulativeNetHa));
+      if (i == 0) {
+        netPath.moveTo(pt.dx, pt.dy);
+      } else {
+        netPath.lineTo(pt.dx, pt.dy);
+      }
+    }
+    final netPaint = Paint()
+      ..color = netLineColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(netPath, netPaint);
+
+    // 4. Dynamic non-overlapping x-axis year labels.
+    final startYear = series.first.year;
+    final endYear = series.last.year;
+    final span = endYear - startYear;
+    final int step;
+    if (span <= 4) {
+      step = 1;
+    } else if (span <= 10) {
+      step = 2;
+    } else if (span <= 24) {
+      step = 5;
+    } else {
+      step = 10;
+    }
+
+    final labelY = plotBottom + 5.0;
+    final endTp = TextPainter(
+      text: TextSpan(text: '$endYear', style: labelStyle),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    final endLeft = (xFor(n - 1) - endTp.width / 2.0)
+        .clamp(plotLeft, math.max(plotLeft, plotRight - endTp.width))
+        .toDouble();
+
+    var lastPaintedRight = double.negativeInfinity;
+    for (var i = 0; i < n - 1; i++) {
+      final year = series[i].year;
+      final isTick = i == 0 || (year - startYear) % step == 0;
+      if (!isTick) continue;
+
+      final tp = TextPainter(
+        text: TextSpan(text: '$year', style: labelStyle),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      final left = i == 0
+          ? plotLeft
+          : (xFor(i) - tp.width / 2.0)
+                .clamp(plotLeft, math.max(plotLeft, plotRight - tp.width))
+                .toDouble();
+      final right = left + tp.width;
+      const minGap = 8.0;
+      if (left >= lastPaintedRight + minGap && right + minGap <= endLeft) {
+        tp.paint(canvas, Offset(left, labelY));
+        lastPaintedRight = right;
+      }
+    }
+
+    // Always paint endYear cleanly at the right edge of the plot.
+    if (endLeft >= lastPaintedRight + 6.0 || n == 2) {
+      endTp.paint(canvas, Offset(endLeft, labelY));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NetChangeTimeSeriesPainter oldDelegate) {
+    return oldDelegate.series != series ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.zeroGridColor != zeroGridColor ||
+        oldDelegate.labelStyle != labelStyle ||
+        oldDelegate.netLineColor != netLineColor;
   }
 }
 

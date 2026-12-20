@@ -217,6 +217,70 @@ class GmwStatsDatabase {
         ? (netChangeHa / startExtentAreaHa) * 100.0
         : null;
 
+    // 3b. Annual gain/loss bars & cumulative net-change line for the selected span.
+    var netChangeYearlySeries = const <NetChangeYearlyPoint>[];
+    if (resolvedEndYear > resolvedStartYear) {
+      final annualRows = db.select(
+        '''
+        SELECT end_year, gain_ha, loss_ha
+        FROM net_change_stats
+        WHERE aoi_id = ? AND end_year = start_year + 1
+          AND start_year >= ? AND end_year <= ?
+        ORDER BY end_year ASC
+        ''',
+        [aoiId, resolvedStartYear, resolvedEndYear],
+      );
+      final annualByYear = <int, ({double gain, double loss})>{};
+      for (final row in annualRows) {
+        final year = (row['end_year'] as num).toInt();
+        final g = (row['gain_ha'] as num).toDouble().abs();
+        final l = -(row['loss_ha'] as num).toDouble().abs();
+        annualByYear[year] = (gain: g, loss: l);
+      }
+
+      final cumRows = db.select(
+        '''
+        SELECT end_year, net_change_ha
+        FROM net_change_stats
+        WHERE aoi_id = ? AND start_year = ?
+          AND end_year BETWEEN ? AND ?
+        ORDER BY end_year ASC
+        ''',
+        [aoiId, resolvedStartYear, resolvedStartYear + 1, resolvedEndYear],
+      );
+      final cumByYear = <int, double>{};
+      for (final row in cumRows) {
+        final year = (row['end_year'] as num).toInt();
+        cumByYear[year] = (row['net_change_ha'] as num).toDouble();
+      }
+
+      final series = <NetChangeYearlyPoint>[
+        NetChangeYearlyPoint(
+          year: resolvedStartYear,
+          annualGainHa: 0.0,
+          annualLossHa: 0.0,
+          cumulativeNetHa: 0.0,
+        ),
+      ];
+      var runningCumulative = 0.0;
+      for (var y = resolvedStartYear + 1; y <= resolvedEndYear; y++) {
+        final annual = annualByYear[y];
+        final g = annual?.gain ?? 0.0;
+        final l = annual?.loss ?? 0.0;
+        final cum = cumByYear[y] ?? (runningCumulative + g + l);
+        runningCumulative = cum;
+        series.add(
+          NetChangeYearlyPoint(
+            year: y,
+            annualGainHa: g,
+            annualLossHa: l,
+            cumulativeNetHa: cum,
+          ),
+        );
+      }
+      netChangeYearlySeries = List.unmodifiable(series);
+    }
+
     // 4. Alerts for requested Start Date -> End Date range.
     var totalAlerts = aoi.recentAlerts;
     var alertBuckets = aoi.alertAgeBuckets;
@@ -374,6 +438,7 @@ class GmwStatsDatabase {
       lossHa: lossHa,
       netChangeStartYear: resolvedStartYear,
       netChangeEndYear: resolvedEndYear,
+      netChangeYearlySeries: netChangeYearlySeries,
       totalAlerts: totalAlerts,
       alertAgeBuckets: alertBuckets,
       alertMonthlySeries: alertMonthlySeries,

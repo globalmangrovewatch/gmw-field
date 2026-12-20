@@ -720,6 +720,105 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      // Verify Mangrove Net Change diverging bar + Net result line chart.
+      final idnSeries = loaded.snapshot.netChangeYearlySeries;
+      expect(idnSeries.length, 41);
+      expect(idnSeries.first.year, 1985);
+      expect(idnSeries.first.cumulativeNetHa, 0.0);
+      expect(idnSeries.last.year, 2025);
+      expect(
+        idnSeries.last.cumulativeNetHa,
+        closeTo(loaded.snapshot.netChangeHa, 0.01),
+      );
+      expect(idnSeries.any((p) => p.annualGainHa > 0), isTrue);
+      expect(idnSeries.any((p) => p.annualLossHa < 0), isTrue);
+
+      final chartFinder = find.byKey(const Key('net_change_timeseries_chart'));
+      expect(chartFinder, findsOneWidget);
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('Gain')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('Loss')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('Net result')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chartFinder, matching: find.text('ha')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test('getStatsForAoi builds annual gain/loss & cumulative net change series for Bangladesh', () async {
+    final tempDir = await Directory.systemTemp.createTemp('gmw_stats_bgd_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final db = GmwStatsDatabase(
+      documentsDirectoryProvider: () async => tempDir,
+      assetBundle: _DiskAssetBundle(),
+    );
+    await db.initialize();
+    addTearDown(db.close);
+
+    final bgd = db.getStatsForAoi(
+      aoiId: 'BGD',
+      extentYear: 2025,
+      netChangeStartYear: 2015,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2020',
+      alertTargetMonth: 'Oct 2026',
+    )!;
+
+    expect(bgd.netChangeYearlySeries.length, 11);
+    expect(bgd.netChangeYearlySeries.first.year, 2015);
+    expect(bgd.netChangeYearlySeries.first.annualGainHa, 0.0);
+    expect(bgd.netChangeYearlySeries.first.annualLossHa, 0.0);
+    expect(bgd.netChangeYearlySeries.first.cumulativeNetHa, 0.0);
+    expect(bgd.netChangeYearlySeries.last.year, 2025);
+    expect(
+      bgd.netChangeYearlySeries.last.cumulativeNetHa,
+      closeTo(bgd.netChangeHa, 0.01),
+    );
+    for (final point in bgd.netChangeYearlySeries.skip(1)) {
+      expect(point.annualGainHa, greaterThanOrEqualTo(0.0));
+      expect(point.annualLossHa, lessThanOrEqualTo(0.0));
+    }
+  });
+
+  test(
+    'tight dynamic y-axis bounds fit Net Change and Alerts peaks closely',
+    () {
+      // Indonesia 1985-2025: maxGain ~57.6k, minCum ~-263.8k -> +60k / -270k.
+      final idnBounds = computeTightNetChangeAxisBounds(
+        rawMin: -263794.2,
+        rawMax: 57587.7,
+      );
+      expect(idnBounds.yMax, 60000.0);
+      expect(idnBounds.yMin, -270000.0);
+
+      // Bangladesh 2015-2025: maxCum ~3.19k, minLoss ~-4.0k -> +3,200 / -4,000.
+      final bgdBounds = computeTightNetChangeAxisBounds(
+        rawMin: -3995.3,
+        rawMax: 3193.5,
+      );
+      expect(bgdBounds.yMax, 3200.0);
+      expect(bgdBounds.yMin, -4000.0);
+
+      // Disturbance Alerts tight peaks (Brazil, Bangladesh, Indonesia).
+      expect(computeTightAlertsYMax(1078), 1100.0);
+      expect(computeTightAlertsYMax(4034), 4100.0);
+      expect(computeTightAlertsYMax(6589), 7000.0);
+      expect(computeTightAlertsYMax(0), 10.0);
     },
   );
 }

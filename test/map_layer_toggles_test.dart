@@ -206,7 +206,7 @@ void main() {
       expect(find.text('Tidal Marshes'), findsOneWidget);
       expect(find.text('Tidal marsh habitat (10m, 2020)'), findsOneWidget);
 
-      // 5. Switch to Offline Regions view via the bottom sheet's Offline tab.
+      // 5. Switch to Download view via the bottom sheet's Download tab.
       final offlineTabFinder = find.byKey(const Key('sheet_tab_offline'));
       await tester.scrollUntilVisible(
         offlineTabFinder,
@@ -214,9 +214,13 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: offlineTabFinder, matching: find.text('Download')),
+        findsOneWidget,
+      );
       await tester.tap(offlineTabFinder);
       await tester.pumpAndSettle();
-      expect(find.text('Offline Regions'), findsOneWidget);
+      expect(find.text('Download'), findsAtLeastNWidgets(2));
       expect(find.byKey(const Key('offline_empty_state')), findsOneWidget);
       expect(find.byKey(const Key('btn_download_country')), findsOneWidget);
     },

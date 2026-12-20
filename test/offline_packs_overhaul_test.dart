@@ -320,6 +320,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Open Download Country dialog -> verify Low/High resolution labels and no duplicate card.
+      await tester.tap(find.byKey(const Key('btn_download_country')));
+      await tester.pumpAndSettle();
+      final resDropdown = find.byKey(const Key('dialog_resolution_dropdown'));
+      await tester.ensureVisible(resDropdown);
+      await tester.pumpAndSettle();
+      expect(find.text('Low resolution'), findsOneWidget);
+      await tester.tap(resDropdown);
+      await tester.pumpAndSettle();
+      expect(find.text('High resolution'), findsOneWidget);
+      await tester.tap(find.text('High resolution').last);
+      await tester.pumpAndSettle();
+      expect(find.text('High resolution'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
       // Card starts collapsed: Bangladesh visible, 41-year grid hidden, no preset dropdown.
       expect(find.byKey(const Key('offline_card_country_BGD')), findsOneWidget);
       expect(find.text('Bangladesh'), findsOneWidget);

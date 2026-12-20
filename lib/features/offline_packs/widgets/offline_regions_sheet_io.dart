@@ -43,7 +43,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Offline Regions', style: theme.textTheme.headlineLarge),
+                  Text('Download', style: theme.textTheme.headlineLarge),
                   const SizedBox(height: GmwSpacing.gutterXs),
                   Text(
                     packs.isEmpty
@@ -364,7 +364,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
                             style: theme.textTheme.bodyMedium,
                           ),
                           subtitle: Text(
-                            'EOX Sentinel-2 2025 (z2–z${basemapEst.effectiveMaxZoom} · ~${basemapEst.estimatedMb} MB)',
+                            'EOX Sentinel-2 2025 (${maxZoom <= 10 ? 'Low resolution' : 'High resolution'} · ~${basemapEst.estimatedMb} MB)',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: scheme.primary,
                             ),
@@ -433,22 +433,23 @@ class OfflineRegionsSheet extends ConsumerWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                'Zoom Detail',
+                                'Resolution',
                                 style: theme.textTheme.labelMedium,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: GmwSpacing.gutterSm),
                             DropdownButton<int>(
+                              key: const Key('dialog_resolution_dropdown'),
                               value: maxZoom,
                               items: const [
                                 DropdownMenuItem(
                                   value: 10,
-                                  child: Text('z2–z10 (Fast)'),
+                                  child: Text('Low resolution'),
                                 ),
                                 DropdownMenuItem(
                                   value: 12,
-                                  child: Text('z2–z12 (Detailed)'),
+                                  child: Text('High resolution'),
                                 ),
                               ],
                               onChanged: (v) {
@@ -1300,8 +1301,11 @@ class _CountryLayersChecklist extends StatelessWidget {
     final String basemapStatus;
     final Color basemapStatusColor;
     final String basemapTrailing;
+    final basemapResLabel = basemapEst.effectiveMaxZoom <= 10
+        ? 'Low resolution'
+        : 'High resolution';
     if (isBasemapQueuedAdd) {
-      basemapStatus = 'Will download (z2–z${basemapEst.effectiveMaxZoom})';
+      basemapStatus = 'Will download ($basemapResLabel)';
       basemapStatusColor = scheme.primary;
       basemapTrailing = '~${basemapEst.estimatedMb} MB';
     } else if (isBasemapQueuedRemove) {
@@ -1313,7 +1317,7 @@ class _CountryLayersChecklist extends StatelessWidget {
       basemapStatusColor = GmwColors.statusOffline;
       basemapTrailing = OfflinePack.formatBytes(pack.basemapBytes);
     } else {
-      basemapStatus = 'Available (z2–z${basemapEst.effectiveMaxZoom})';
+      basemapStatus = 'Available ($basemapResLabel)';
       basemapStatusColor = scheme.onSurfaceVariant;
       basemapTrailing = '~${basemapEst.estimatedMb} MB';
     }

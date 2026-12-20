@@ -523,8 +523,8 @@ class _SheetTabSwitcher extends StatelessWidget {
           if (showOfflineTab)
             _TabPill(
               key: const Key('sheet_tab_offline'),
-              label: 'Offline',
-              icon: Icons.offline_pin_outlined,
+              label: 'Download',
+              icon: Icons.download_for_offline_outlined,
               selected: activeTab == MapSheetTab.offlineRegions,
               onTap: () => onTabSelected(MapSheetTab.offlineRegions),
             ),

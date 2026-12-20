@@ -17,6 +17,28 @@ class AlertMonthlyPoint {
   final int monthsSinceSnapshot;
 }
 
+/// Single annual mangrove net-change data point for diverging bar + net line chart.
+@immutable
+class NetChangeYearlyPoint {
+  const NetChangeYearlyPoint({
+    required this.year,
+    required this.annualGainHa,
+    required this.annualLossHa,
+    required this.cumulativeNetHa,
+  });
+
+  final int year;
+
+  /// Annual gross mangrove gain in hectares (>= 0) during `(year - 1) -> year`.
+  final double annualGainHa;
+
+  /// Annual gross mangrove loss in hectares (<= 0) during `(year - 1) -> year`.
+  final double annualLossHa;
+
+  /// Cumulative net change in hectares from `netChangeStartYear` to `year`.
+  final double cumulativeNetHa;
+}
+
 /// Pre-computed AOI statistics snapshot queried from `gmw_stats.sqlite`.
 @immutable
 class AoiStatsSnapshot {
@@ -31,6 +53,7 @@ class AoiStatsSnapshot {
     required this.lossHa,
     required this.netChangeStartYear,
     required this.netChangeEndYear,
+    this.netChangeYearlySeries = const [],
     required this.totalAlerts,
     required this.alertAgeBuckets,
     this.alertMonthlySeries = const [],
@@ -55,6 +78,7 @@ class AoiStatsSnapshot {
   final double lossHa;
   final int netChangeStartYear;
   final int netChangeEndYear;
+  final List<NetChangeYearlyPoint> netChangeYearlySeries;
   final int totalAlerts;
   final List<int> alertAgeBuckets;
   final List<AlertMonthlyPoint> alertMonthlySeries;

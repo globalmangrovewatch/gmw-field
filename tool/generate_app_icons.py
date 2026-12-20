@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generates branded Global Mangrove Watch launcher icons for Android & iOS.
+"""Generates branded Global Mangrove Watch launcher icons for Android, iOS & Web.
 
 Uses the exact 8-dot mangrove mark geometry from
 `lib/features/map/widgets/gmw_logo_mark.dart`, rendered in pure white (#FFFFFF)
-on deep mangrove teal (#006A65, DESIGN.md primary) at 4x supersampling.
+on Mangrove Extent teal (#00C5BD, GmwColors.mangroveExtent) at 4x supersampling.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ GMW_DOTS: list[tuple[float, float, float]] = [
     (0.89, 0.50, 0.079),
 ]
 
-TEAL_BG = (0, 106, 101)  # #006A65 (DESIGN.md primary)
+TEAL_BG = (0, 197, 189)  # #00C5BD (GmwColors.mangroveExtent)
 WHITE_FG = (255, 255, 255)
 
 
@@ -58,8 +58,8 @@ def render_icon(
 
 
 def main() -> None:
-    master_full = render_icon(size=1024, mark_scale=0.66, transparent_bg=False)
-    master_fg = render_icon(size=1024, mark_scale=0.48, transparent_bg=True)
+    master_full = render_icon(size=1024, mark_scale=0.76, transparent_bg=False)
+    master_fg = render_icon(size=1024, mark_scale=0.56, transparent_bg=True)
 
     # 1. Master icon asset
     master_path = ROOT / "assets" / "icons" / "gmw_app_icon.png"
@@ -129,6 +129,23 @@ def main() -> None:
             else master_full.resize((px, px), Image.Resampling.LANCZOS)
         )
         img.save(out, format="PNG", optimize=True)
+        print(f"Wrote {out.relative_to(ROOT)} ({px}x{px} RGB)")
+
+    # 5. Web favicon & PWA icons (opaque RGB)
+    web_dir = ROOT / "web"
+    web_icons = {
+        "favicon.png": 64,
+        "icons/Icon-192.png": 192,
+        "icons/Icon-512.png": 512,
+        "icons/Icon-maskable-192.png": 192,
+        "icons/Icon-maskable-512.png": 512,
+    }
+    for rel_path, px in web_icons.items():
+        out = web_dir / rel_path
+        out.parent.mkdir(parents=True, exist_ok=True)
+        master_full.resize((px, px), Image.Resampling.LANCZOS).save(
+            out, format="PNG", optimize=True
+        )
         print(f"Wrote {out.relative_to(ROOT)} ({px}x{px} RGB)")
 
 
