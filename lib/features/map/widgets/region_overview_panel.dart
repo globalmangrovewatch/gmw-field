@@ -115,6 +115,10 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
     final scheme = theme.colorScheme;
     final mapState = ref.watch(mapStateProvider);
     final aoi = mapState.activeAoi;
+    final liveCenter = ref.watch(mapCenterProvider);
+    final coordsLabel = liveCenter != null
+        ? formatCoordinatesLabel(lat: liveCenter.lat, lon: liveCenter.lon)
+        : aoi.coordinatesLabel;
     final statsSnapshot = ref.watch(activeAoiStatsProvider).asData?.value;
 
     final showMonthlyMosaics =
@@ -136,12 +140,11 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(aoi.name, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 2),
         Row(
           children: [
             Text(
-              aoi.coordinatesLabel,
+              coordsLabel,
+              key: const Key('stats_center_coords'),
               style: GmwTheme.monoMd(scheme.onSurfaceVariant),
             ),
             const SizedBox(width: GmwSpacing.gutterXs),
@@ -149,8 +152,7 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
               key: const Key('btn_copy_coords'),
               tooltip: 'Copy center coordinates (lat, long)',
               visualDensity: VisualDensity.compact,
-              onPressed: () =>
-                  unawaited(_copyCoordinates(aoi.coordinatesLabel)),
+              onPressed: () => unawaited(_copyCoordinates(coordsLabel)),
               icon: Icon(
                 _copiedCoords ? Icons.check : Icons.content_copy,
                 size: 18,
@@ -233,7 +235,7 @@ class _LayerStatCard extends ConsumerWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                   Text(
-                    'GMW v4.0.23 (10m)',
+                    'GMW v4.0.23 2020 (10m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -241,11 +243,15 @@ class _LayerStatCard extends ConsumerWidget {
                 ],
               ),
             ),
-            Text(
-              stats?.formattedExtent2020 ?? '10m',
-              style: GmwTheme.monoMd(
-                scheme.primary,
-                fontWeight: FontWeight.w700,
+            const SizedBox(width: GmwSpacing.gutterSm),
+            Container(
+              key: const Key('stats_legend_extent_2020'),
+              width: 24,
+              height: 12,
+              decoration: BoxDecoration(
+                color: GmwColors.mangroveExtent,
+                borderRadius: BorderRadius.circular(GmwRadii.full),
+                border: Border.all(color: scheme.primary),
               ),
             ),
           ],
@@ -261,80 +267,6 @@ class _LayerStatCard extends ConsumerWidget {
         aoi: aoi,
         config: config,
         stats: stats,
-      ),
-      GmwLayerId.mangroveAge2025 => Container(
-        padding: const EdgeInsets.all(GmwSpacing.gutterLg),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(GmwRadii.lg),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Mangrove Age in 2025',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    'GMW v4.1.12 1985 - 2025 (30m)',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              stats?.formattedMedianAge ?? '—',
-              style: GmwTheme.monoMd(
-                scheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-      GmwLayerId.yearsSinceLoss => Container(
-        padding: const EdgeInsets.all(GmwSpacing.gutterLg),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(GmwRadii.lg),
-          border: Border.all(color: scheme.outlineVariant),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Years Since Mangrove Loss (2025)',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    'GMW v4.1.12 1985 - 2025 (30m)',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Text(
-              stats?.formattedYearsSinceLoss ?? '—',
-              style: GmwTheme.monoMd(
-                GmwColors.alertOrange,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
       ),
       GmwLayerId.tidalMarshes => Container(
         padding: const EdgeInsets.all(GmwSpacing.gutterLg),
@@ -352,7 +284,7 @@ class _LayerStatCard extends ConsumerWidget {
                 children: [
                   Text('Tidal Marshes', style: theme.textTheme.titleMedium),
                   Text(
-                    'Global Tidal Marshes (10m)',
+                    'Global Tidal Marshes 2020 (10m)',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -360,11 +292,17 @@ class _LayerStatCard extends ConsumerWidget {
                 ],
               ),
             ),
-            Text(
-              '10m',
-              style: GmwTheme.monoMd(
-                GmwColors.brandOcean,
-                fontWeight: FontWeight.w700,
+            const SizedBox(width: GmwSpacing.gutterSm),
+            Container(
+              key: const Key('stats_legend_tidal_marshes'),
+              width: 24,
+              height: 12,
+              decoration: BoxDecoration(
+                color: GmwColors.brandOcean,
+                borderRadius: BorderRadius.circular(GmwRadii.full),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.4),
+                ),
               ),
             ),
           ],
@@ -497,7 +435,7 @@ class _AlertsAgeCard extends ConsumerWidget {
                 style: theme.textTheme.titleMedium,
               ),
               Text(
-                'GMW Alerts (20m)',
+                config.subtitle,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -1297,12 +1235,63 @@ class _NetChangeCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: GmwSpacing.gutterMd),
-          if (changeSeries.length >= 2)
+          if (changeSeries.length >= 2) ...[
             _NetChangeTimeSeriesChart(
               key: const Key('net_change_timeseries_chart'),
               series: changeSeries,
-            )
-          else
+            ),
+            const SizedBox(height: GmwSpacing.gutterSm),
+            Wrap(
+              key: const Key('net_change_chart_legend'),
+              spacing: 16,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _NetChangeLegendItem(
+                  marker: Container(
+                    width: 5,
+                    height: 13,
+                    decoration: BoxDecoration(
+                      color: GmwColors.mangroveGain,
+                      borderRadius: BorderRadius.circular(GmwRadii.full),
+                    ),
+                  ),
+                  label: 'Gain',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                _NetChangeLegendItem(
+                  marker: Container(
+                    width: 5,
+                    height: 13,
+                    decoration: BoxDecoration(
+                      color: GmwColors.mangroveLoss,
+                      borderRadius: BorderRadius.circular(GmwRadii.full),
+                    ),
+                  ),
+                  label: 'Loss',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                _NetChangeLegendItem(
+                  marker: Container(
+                    width: 1.8,
+                    height: 13,
+                    color: _NetChangeTimeSeriesChart._netLineColor,
+                  ),
+                  label: 'Net result',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ] else
             ClipRRect(
               borderRadius: BorderRadius.circular(GmwRadii.full),
               child: SizedBox(
@@ -1358,10 +1347,6 @@ class _NetChangeTimeSeriesChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final legendStyle = theme.textTheme.labelSmall?.copyWith(
-      color: scheme.onSurface,
-      fontWeight: FontWeight.w600,
-    );
     final axisLabelStyle = theme.textTheme.labelSmall?.copyWith(
       color: scheme.onSurfaceVariant,
       fontSize: 10.5,
@@ -1369,7 +1354,7 @@ class _NetChangeTimeSeriesChart extends StatelessWidget {
     );
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(GmwRadii.md),
@@ -1378,62 +1363,17 @@ class _NetChangeTimeSeriesChart extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _NetChangeLegendItem(
-                      marker: Container(
-                        width: 5,
-                        height: 13,
-                        decoration: BoxDecoration(
-                          color: GmwColors.mangroveGain,
-                          borderRadius: BorderRadius.circular(GmwRadii.full),
-                        ),
-                      ),
-                      label: 'Gain',
-                      style: legendStyle,
-                    ),
-                    _NetChangeLegendItem(
-                      marker: Container(
-                        width: 5,
-                        height: 13,
-                        decoration: BoxDecoration(
-                          color: GmwColors.mangroveLoss,
-                          borderRadius: BorderRadius.circular(GmwRadii.full),
-                        ),
-                      ),
-                      label: 'Loss',
-                      style: legendStyle,
-                    ),
-                    _NetChangeLegendItem(
-                      marker: Container(
-                        width: 1.8,
-                        height: 13,
-                        color: _netLineColor,
-                      ),
-                      label: 'Net result',
-                      style: legendStyle,
-                    ),
-                  ],
-                ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'ha',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(width: GmwSpacing.gutterXs),
-              Text(
-                'ha',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: GmwSpacing.gutterSm),
+          const SizedBox(height: 2),
           SizedBox(
             height: 168,
             width: double.infinity,

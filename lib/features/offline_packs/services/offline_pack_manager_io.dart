@@ -856,8 +856,6 @@ class OfflinePackManager {
       GmwLayerId.mangroveExtent => 'Mangrove Extent',
       GmwLayerId.mangroveExtent2020 => 'Mangrove Extent 2020',
       GmwLayerId.mangroveChange => 'Mangrove Net Change',
-      GmwLayerId.mangroveAge2025 => 'Mangrove Age in 2025',
-      GmwLayerId.yearsSinceLoss => 'Years Since Mangrove Loss (2025)',
       GmwLayerId.deforestationAlerts => 'Mangrove Disturbance Alerts',
       GmwLayerId.monthlyMosaics => 'Monthly Satellite Mosaics',
       GmwLayerId.tidalMarshes => 'Tidal Marshes',

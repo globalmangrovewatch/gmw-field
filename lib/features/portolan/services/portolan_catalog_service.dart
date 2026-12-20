@@ -652,12 +652,6 @@ class PortolanCatalogService {
     'gmwchange': GmwLayerId.mangroveChange,
     'gmwv4112change': GmwLayerId.mangroveChange,
     'gmwv4112netchange': GmwLayerId.mangroveChange,
-    'mangroveage2025': GmwLayerId.mangroveAge2025,
-    'age2025': GmwLayerId.mangroveAge2025,
-    'gmwv4112mangroveage2025': GmwLayerId.mangroveAge2025,
-    'yearssinceloss': GmwLayerId.yearsSinceLoss,
-    'yearssincemangroveloss': GmwLayerId.yearsSinceLoss,
-    'gmwv4112yearssincemangroveloss2025': GmwLayerId.yearsSinceLoss,
     'deforestationalerts': GmwLayerId.deforestationAlerts,
     'gmwdisturbancealerts': GmwLayerId.deforestationAlerts,
     'alerts': GmwLayerId.deforestationAlerts,
@@ -673,8 +667,6 @@ class PortolanCatalogService {
 
   static PortolanTileType defaultTileTypeFor(GmwLayerId id) {
     return switch (id) {
-      GmwLayerId.mangroveAge2025 ||
-      GmwLayerId.yearsSinceLoss ||
       GmwLayerId.tidalMarshes ||
       GmwLayerId.monthlyMosaics => PortolanTileType.raster,
       _ => PortolanTileType.vector,

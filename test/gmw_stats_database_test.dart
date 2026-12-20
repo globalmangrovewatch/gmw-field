@@ -302,7 +302,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Bangladesh'), findsOneWidget);
+      expect(find.text('Bangladesh'), findsNothing);
       expect(find.text('Mangrove Extent'), findsNWidgets(2));
       expect(find.textContaining('Mangrove Extent ('), findsNothing);
       expect(find.text('Extent Year'), findsNothing);
@@ -330,7 +330,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('GMW v4.1.12 1985 - 2025 (30m)'), findsNWidgets(2));
-      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
+      expect(find.text('GMW Alerts 2019 - Oct-2026 (20m)'), findsOneWidget);
       expect(find.text('Net Change'), findsOneWidget);
       expect(find.text('Net Change %'), findsOneWidget);
       expect(
@@ -493,6 +493,32 @@ void main() {
         expect(find.text(label), findsOneWidget);
       }
 
+      // Country name is no longer duplicated in the Stats header; center coords
+      // update live when mapCenterProvider changes.
+      expect(find.text(loaded.bgd.name), findsNothing);
+      expect(find.byKey(const Key('stats_center_coords')), findsOneWidget);
+      container
+          .read(mapCenterProvider.notifier)
+          .update(lon: 101.25, lat: -2.75);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('stats_center_coords'))).data,
+        '2.75°S, 101.25°E',
+      );
+
+      // Net Change legend sits below the chart and above Animate Change button.
+      final netChartRect = tester.getRect(
+        find.byKey(const Key('net_change_timeseries_chart')),
+      );
+      final netLegendRect = tester.getRect(
+        find.byKey(const Key('net_change_chart_legend')),
+      );
+      final animateStatsRect = tester.getRect(
+        find.byKey(const Key('btn_animate_change_stats')),
+      );
+      expect(netLegendRect.top, greaterThanOrEqualTo(netChartRect.bottom));
+      expect(animateStatsRect.top, greaterThanOrEqualTo(netLegendRect.bottom));
+
       // Enable the remaining layers and verify every Stats card uses the
       // harmonized shorthand dataset + resolution subtitle convention.
       notifier.syncAvailableMosaics(const [
@@ -512,19 +538,18 @@ void main() {
       for (final id in const [
         GmwLayerId.mangroveExtent2020,
         GmwLayerId.monthlyMosaics,
-        GmwLayerId.mangroveAge2025,
-        GmwLayerId.yearsSinceLoss,
         GmwLayerId.tidalMarshes,
       ]) {
         notifier.toggleLayer(id);
       }
       await tester.pumpAndSettle();
 
-      expect(find.text('GMW v4.1.12 1985 - 2025 (30m)'), findsNWidgets(4));
-      expect(find.text('Years Since Mangrove Loss (2025)'), findsOneWidget);
-      expect(find.text('Years since mangrove loss (2025)'), findsNothing);
-      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
-      expect(find.text('GMW v4.0.23 (10m)'), findsOneWidget);
+      expect(find.text('GMW v4.1.12 1985 - 2025 (30m)'), findsNWidgets(2));
+      expect(find.text('Mangrove Age in 2025'), findsNothing);
+      expect(find.text('Years Since Mangrove Loss (2025)'), findsNothing);
+      expect(find.text('GMW Alerts 2019 - Oct-2026 (20m)'), findsOneWidget);
+      expect(find.text('GMW v4.0.23 2020 (10m)'), findsOneWidget);
+      expect(find.byKey(const Key('stats_legend_extent_2020')), findsOneWidget);
       expect(
         find.text('Planet TFO (4.77m) · © Planet Labs PBC'),
         findsOneWidget,
@@ -560,7 +585,12 @@ void main() {
             .primaryPeriodValue,
         'Oct 2026',
       );
-      expect(find.text('Global Tidal Marshes (10m)'), findsOneWidget);
+      expect(find.text('Global Tidal Marshes 2020 (10m)'), findsOneWidget);
+      expect(
+        find.byKey(const Key('stats_legend_tidal_marshes')),
+        findsOneWidget,
+      );
+      expect(find.text('10m'), findsNothing);
     },
   );
 
@@ -707,7 +737,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Indonesia'), findsOneWidget);
+      expect(find.text('Indonesia'), findsNothing);
       expect(find.text('3,146,544 ha'), findsOneWidget);
       expect(find.text('2,934,772 ha'), findsOneWidget);
       expect(find.text('3,448,602 ha'), findsOneWidget);
@@ -735,17 +765,19 @@ void main() {
       expect(idnSeries.any((p) => p.annualLossHa < 0), isTrue);
 
       final chartFinder = find.byKey(const Key('net_change_timeseries_chart'));
+      final legendFinder = find.byKey(const Key('net_change_chart_legend'));
       expect(chartFinder, findsOneWidget);
+      expect(legendFinder, findsOneWidget);
       expect(
-        find.descendant(of: chartFinder, matching: find.text('Gain')),
+        find.descendant(of: legendFinder, matching: find.text('Gain')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: chartFinder, matching: find.text('Loss')),
+        find.descendant(of: legendFinder, matching: find.text('Loss')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: chartFinder, matching: find.text('Net result')),
+        find.descendant(of: legendFinder, matching: find.text('Net result')),
         findsOneWidget,
       );
       expect(

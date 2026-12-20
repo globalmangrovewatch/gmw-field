@@ -405,10 +405,17 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _applyLayerProperties(ref.read(mapStateProvider));
         _captureVisibleBounds();
       },
-      onCameraMove: (event) =>
-          ref.read(mapBearingProvider.notifier).update(event.camera.bearing),
+      onCameraMove: (event) {
+        ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
+        ref
+            .read(mapCenterProvider.notifier)
+            .update(lon: event.camera.center.lon, lat: event.camera.center.lat);
+      },
       onCameraMoveEnd: (event) {
         ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
+        ref
+            .read(mapCenterProvider.notifier)
+            .update(lon: event.camera.center.lon, lat: event.camera.center.lat);
         _captureVisibleBounds();
       },
       onError: (event) {
@@ -431,6 +438,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       ref.read(visibleMapBoundsProvider.notifier).update(bbox);
 
       final cam = controller.getCamera();
+      ref
+          .read(mapCenterProvider.notifier)
+          .update(lon: cam.center.lon, lat: cam.center.lat);
       ref
           .read(mapStateProvider.notifier)
           .updateCamera(
@@ -520,24 +530,6 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             );
         }
       }
-
-      final age2025 = state.layer(GmwLayerId.mangroveAge2025);
-      _updateLayerOpacity(
-        style: style,
-        layerId: MapStyleBuilder.age2025FillLayerId,
-        config: anim.isActive ? age2025.copyWith(enabled: false) : age2025,
-        fillMultiplier: 1.0,
-      );
-
-      final yearsSinceLoss = state.layer(GmwLayerId.yearsSinceLoss);
-      _updateLayerOpacity(
-        style: style,
-        layerId: MapStyleBuilder.yearsSinceLossFillLayerId,
-        config: anim.isActive
-            ? yearsSinceLoss.copyWith(enabled: false)
-            : yearsSinceLoss,
-        fillMultiplier: 1.0,
-      );
 
       final alerts = state.layer(GmwLayerId.deforestationAlerts);
       if (style.layers[MapStyleBuilder.alertsCircleLayerId]

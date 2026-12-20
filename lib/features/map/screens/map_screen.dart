@@ -53,6 +53,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
   final ValueNotifier<double> _sheetExtent = ValueNotifier<double>(
     _initialSheetSize,
   );
+  ScrollController? _activeSheetScrollController;
+  double? _preAnimSheetSize;
   bool _sidebarOpen = true;
   Timer? _sessionSaveDebounce;
 
@@ -149,10 +151,28 @@ class _MapScreenState extends ConsumerState<MapScreen>
       previous,
       next,
     ) {
-      if (!(previous ?? false) && next && _sheetController.isAttached) {
+      final wasActive = previous ?? false;
+      if (!wasActive && next && _sheetController.isAttached) {
+        _preAnimSheetSize = _sheetController.size;
+        if (_activeSheetScrollController?.hasClients ?? false) {
+          _activeSheetScrollController!.jumpTo(0.0);
+        }
         unawaited(
           _sheetController.animateTo(
             _minSheetSize,
+            duration: GmwMotion.stateChangeDuration,
+            curve: GmwMotion.stateChangeCurve,
+          ),
+        );
+      } else if (wasActive && !next && _sheetController.isAttached) {
+        final restoreSize = (_preAnimSheetSize ?? _initialSheetSize).clamp(
+          _minSheetSize,
+          _maxSheetSize,
+        );
+        _preAnimSheetSize = null;
+        unawaited(
+          _sheetController.animateTo(
+            restoreSize,
             duration: GmwMotion.stateChangeDuration,
             curve: GmwMotion.stateChangeCurve,
           ),
@@ -424,9 +444,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       _maxSheetSize,
                     ],
                     builder: (context, scrollController) {
-                      return DecoratedBox(
+                      _activeSheetScrollController = scrollController;
+                      return Container(
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLowest,
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(GmwRadii.xl),
                           ),
@@ -435,38 +455,47 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           ),
                           boxShadow: const [GmwShadows.floatingControl],
                         ),
-                        child: ListView(
-                          controller: scrollController,
-                          padding: const EdgeInsets.fromLTRB(
-                            GmwSpacing.sheetPadding,
-                            GmwSpacing.gutterMd,
-                            GmwSpacing.sheetPadding,
-                            GmwSpacing.gutterXl,
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(GmwRadii.xl),
                           ),
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 36,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: scheme.outlineVariant,
-                                  borderRadius: BorderRadius.circular(
-                                    GmwRadii.full,
+                          child: Material(
+                            color: scheme.surfaceContainerLowest,
+                            clipBehavior: Clip.antiAlias,
+                            child: ListView(
+                              controller: scrollController,
+                              padding: const EdgeInsets.fromLTRB(
+                                GmwSpacing.sheetPadding,
+                                GmwSpacing.gutterMd,
+                                GmwSpacing.sheetPadding,
+                                GmwSpacing.gutterXl,
+                              ),
+                              children: [
+                                Center(
+                                  child: Container(
+                                    width: 36,
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: scheme.outlineVariant,
+                                      borderRadius: BorderRadius.circular(
+                                        GmwRadii.full,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(height: GmwSpacing.gutterMd),
+                                _SheetTabSwitcher(
+                                  activeTab: effectiveTab,
+                                  showOfflineTab: !kIsWeb,
+                                  onTabSelected: (tab) => ref
+                                      .read(mapStateProvider.notifier)
+                                      .setActiveSheetTab(tab),
+                                ),
+                                const SizedBox(height: GmwSpacing.gutterLg),
+                                buildTabContent(),
+                              ],
                             ),
-                            const SizedBox(height: GmwSpacing.gutterMd),
-                            _SheetTabSwitcher(
-                              activeTab: effectiveTab,
-                              showOfflineTab: !kIsWeb,
-                              onTabSelected: (tab) => ref
-                                  .read(mapStateProvider.notifier)
-                                  .setActiveSheetTab(tab),
-                            ),
-                            const SizedBox(height: GmwSpacing.gutterLg),
-                            buildTabContent(),
-                          ],
+                          ),
                         ),
                       );
                     },

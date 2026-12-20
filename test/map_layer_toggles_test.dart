@@ -166,7 +166,7 @@ void main() {
       await tester.ensureVisible(alertsSwitchFinder);
       await tester.pumpAndSettle();
       expect(find.text('Mangrove Disturbance Alerts'), findsOneWidget);
-      expect(find.text('GMW Alerts (20m)'), findsOneWidget);
+      expect(find.text('GMW Alerts 2019 - Oct-2026 (20m)'), findsOneWidget);
       expect(find.text('Deforestation Alerts'), findsNothing);
       expect(tester.widget<Switch>(alertsSwitchFinder).value, isTrue);
       await tester.tap(alertsSwitchFinder);
@@ -180,19 +180,17 @@ void main() {
         isFalse,
       );
 
-      // Verify harmonized GMW v4.1.12 subtitle and Title Case loss layer.
-      final lossSwitchFinder = find.byKey(
-        const Key('layer_toggle_yearsSinceLoss'),
+      // Verify Mangrove Age & Years Since Loss are removed and Extent 2020 subtitle is harmonized.
+      expect(find.text('Mangrove Age in 2025'), findsNothing);
+      expect(find.text('Years Since Mangrove Loss (2025)'), findsNothing);
+      final extent2020SwitchFinder = find.byKey(
+        const Key('layer_toggle_mangroveExtent2020'),
       );
-      await tester.ensureVisible(lossSwitchFinder);
+      await tester.ensureVisible(extent2020SwitchFinder);
       await tester.pumpAndSettle();
-      expect(find.text('Years Since Mangrove Loss (2025)'), findsOneWidget);
-      expect(
-        find.text('GMW v4.1.12 1985 - 2025 (30m)'),
-        findsAtLeastNWidgets(1),
-      );
+      expect(find.text('GMW v4.0.23 2020 (10m)'), findsOneWidget);
 
-      // 4. Verify Tidal Marshes is last by default with its Ocean Blue legend.
+      // 4. Verify Tidal Marshes is last by default with its Ocean Blue legend & harmonized subtitle.
       expect(
         container.read(mapStateProvider).layerOrder.last,
         GmwLayerId.tidalMarshes,
@@ -204,6 +202,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Switch>(marshesSwitchFinder).value, isFalse);
       expect(find.text('Tidal Marshes'), findsOneWidget);
+      expect(find.text('Global Tidal Marshes 2020 (10m)'), findsOneWidget);
       expect(find.text('Tidal marsh habitat (10m, 2020)'), findsOneWidget);
 
       // 5. Switch to Download view via the bottom sheet's Download tab.

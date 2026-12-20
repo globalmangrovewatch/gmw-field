@@ -39,7 +39,7 @@ void main() {
       final catalog = await service.loadCatalog();
       expect(catalog.isRemote, isFalse);
       expect(catalog.portolanVersion, '0.3.0');
-      expect(catalog.layers.length, 7);
+      expect(catalog.layers.length, 5);
       expect(
         catalog.layers[GmwLayerId.mangroveExtent]?.tileType,
         PortolanTileType.vector,
@@ -506,30 +506,42 @@ void main() {
       overrideUrl: 'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json',
     );
 
-    final age = catalog.layers[GmwLayerId.mangroveAge2025];
-    final loss = catalog.layers[GmwLayerId.yearsSinceLoss];
     final marshes = catalog.layers[GmwLayerId.tidalMarshes];
 
-    expect(age, isNotNull);
-    expect(age!.tileType, PortolanTileType.raster);
-    expect(
-      age.pmtilesUrl,
-      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-mangrove-age-2025/gmw-v4112-mangrove-age-2025.pmtiles',
-    );
-
-    expect(loss, isNotNull);
-    expect(loss!.tileType, PortolanTileType.raster);
-    expect(
-      loss.pmtilesUrl,
-      'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/gmw-v4112-years-since-mangrove-loss-2025/gmw-v4112-years-since-mangrove-loss-2025.pmtiles',
-    );
-
+    expect(catalog.layers.length, 1);
     expect(marshes, isNotNull);
     expect(marshes!.tileType, PortolanTileType.raster);
     expect(
       marshes.pmtilesUrl,
       'https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/global-tidal-marshes-2020/global-tidal-marshes-2020.pmtiles',
     );
+
+    // Cached Portolan catalog JSON containing removed legacy layer IDs loads cleanly.
+    final parsedLegacy = PortolanCatalog.fromJson({
+      'catalogUrl': 'https://example.org/catalog.json',
+      'title': 'GMW',
+      'portolanVersion': '0.3.0',
+      'updatedAt': '2026-12-18T00:00:00Z',
+      'layers': {
+        'mangroveAge2025': {
+          'layerId': 'mangroveAge2025',
+          'title': 'Mangrove Age 2025',
+          'tileType': 'raster',
+          'pmtilesUrl': 'https://example.org/age.pmtiles',
+          'updatedAt': '2026-12-18T00:00:00Z',
+          'estimatedMbPerAoi': 16,
+        },
+        'tidalMarshes': {
+          'layerId': 'tidalMarshes',
+          'title': 'Tidal Marshes',
+          'tileType': 'raster',
+          'pmtilesUrl': 'https://example.org/marshes.pmtiles',
+          'updatedAt': '2026-12-18T00:00:00Z',
+          'estimatedMbPerAoi': 16,
+        },
+      },
+    });
+    expect(parsedLegacy.layers.keys, [GmwLayerId.tidalMarshes]);
   });
 
   test('discovers Protomaps vector basemap PMTiles and white/black styles from catalog.json', () async {

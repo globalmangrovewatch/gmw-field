@@ -42,8 +42,6 @@ class MapStyleBuilder {
   static const String extentSourceId = 'gmw_extent';
   static const String extent2020SourceId = 'gmw_extent_2020';
   static const String changeSourceId = 'gmw_change';
-  static const String age2025SourceId = 'gmw_age_2025';
-  static const String yearsSinceLossSourceId = 'gmw_years_since_loss';
   static const String alertsSourceId = 'gmw_alerts';
   static const String mosaicsSourceId = 'gmw_mosaics';
   static const String tidalMarshesSourceId = 'gmw_tidal_marshes';
@@ -54,8 +52,6 @@ class MapStyleBuilder {
   static const String extent2020FillLayerId = 'gmw-extent-2020-fill';
   static const String extent2020OutlineLayerId = 'gmw-extent-2020-outline';
   static const String changeFillLayerId = 'gmw-change-fill';
-  static const String age2025FillLayerId = 'gmw-age-2025-fill';
-  static const String yearsSinceLossFillLayerId = 'gmw-years-since-loss-fill';
   static const String alertsCircleLayerId = 'gmw-alerts-circle';
   static const String mosaicsOverlayLayerId = 'gmw-mosaics-overlay';
   static const String tidalMarshesLayerId = 'gmw-tidal-marshes-raster';
@@ -363,8 +359,6 @@ class MapStyleBuilder {
     final extentSrc = resolveSource(GmwLayerId.mangroveExtent);
     final extent2020Src = resolveSource(GmwLayerId.mangroveExtent2020);
     final changeSrc = resolveSource(GmwLayerId.mangroveChange);
-    final age2025Src = resolveSource(GmwLayerId.mangroveAge2025);
-    final yearsLossSrc = resolveSource(GmwLayerId.yearsSinceLoss);
     final alertsSrc = resolveSource(GmwLayerId.deforestationAlerts);
     final mosaicsSrc = resolveSource(GmwLayerId.monthlyMosaics);
     final tidalMarshesSrc = resolveSource(GmwLayerId.tidalMarshes);
@@ -394,12 +388,6 @@ class MapStyleBuilder {
 
     if (extent2020Src.isPmTiles) {
       sources[extent2020SourceId] = extent2020Src.toMapLibreSource();
-    }
-    if (age2025Src.isPmTiles) {
-      sources[age2025SourceId] = age2025Src.toMapLibreSource();
-    }
-    if (yearsLossSrc.isPmTiles) {
-      sources[yearsSinceLossSourceId] = yearsLossSrc.toMapLibreSource();
     }
     // Resolve Planet Tropical Forest Observatory (TFO) monthly raster tiles
     // when online with a configured API key (and no Portolan PMTiles override).
@@ -763,91 +751,6 @@ class MapStyleBuilder {
                 'fill-opacity': _roundOpacity(config.opacity),
               },
             });
-          }
-
-        case GmwLayerId.mangroveAge2025:
-          if (age2025Src.isRasterPmTiles) {
-            layers.add(
-              _rasterLayer(
-                id: age2025FillLayerId,
-                sourceId: age2025SourceId,
-                visibility: visibility,
-                opacity: config.opacity,
-                resampling: 'nearest',
-              ),
-            );
-          } else {
-            final srcId = age2025Src.isPmTiles
-                ? age2025SourceId
-                : extentSourceId;
-            final ageLayer = <String, Object?>{
-              'id': age2025FillLayerId,
-              'type': 'fill',
-              'source': srcId,
-              'layout': {'visibility': visibility},
-              'paint': {
-                'fill-color': [
-                  'match',
-                  ['get', 'sector'],
-                  'west_north',
-                  '#006A65',
-                  'west_south',
-                  '#00857F',
-                  'central_west',
-                  '#679C42',
-                  'central_east',
-                  '#92B538',
-                  'east_fringe',
-                  '#D6E029',
-                  '#679C42',
-                ],
-                'fill-opacity': _roundOpacity(config.opacity),
-              },
-            };
-            if (age2025Src.isVectorPmTiles) {
-              ageLayer['source-layer'] = age2025Src.sourceLayer;
-            } else if (!age2025Src.isPmTiles && extentSrc.isVectorPmTiles) {
-              ageLayer['source-layer'] = extentSrc.sourceLayer;
-            }
-            layers.add(ageLayer);
-          }
-
-        case GmwLayerId.yearsSinceLoss:
-          if (yearsLossSrc.isRasterPmTiles) {
-            layers.add(
-              _rasterLayer(
-                id: yearsSinceLossFillLayerId,
-                sourceId: yearsSinceLossSourceId,
-                visibility: visibility,
-                opacity: config.opacity,
-                resampling: 'nearest',
-              ),
-            );
-          } else {
-            final srcId = yearsLossSrc.isPmTiles
-                ? yearsSinceLossSourceId
-                : changeSourceId;
-            final lossLayer = <String, Object?>{
-              'id': yearsSinceLossFillLayerId,
-              'type': 'fill',
-              'source': srcId,
-              'filter': [
-                '==',
-                ['get', 'change_type'],
-                'loss',
-              ],
-              'layout': {'visibility': visibility},
-              'paint': {
-                'fill-color': '#EA580C',
-                'fill-opacity': _roundOpacity(config.opacity),
-              },
-            };
-            if (yearsLossSrc.isVectorPmTiles) {
-              lossLayer['source-layer'] = yearsLossSrc.sourceLayer;
-            } else if (!yearsLossSrc.isPmTiles && changeSrc.isVectorPmTiles) {
-              lossLayer['source-layer'] = changeSrc.sourceLayer;
-            }
-            layers.add(lossLayer);
           }
 
         case GmwLayerId.deforestationAlerts:

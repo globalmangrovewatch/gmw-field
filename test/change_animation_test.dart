@@ -396,4 +396,72 @@ void main() {
       expect(find.byKey(const Key('change_animation_bar')), findsNothing);
     },
   );
+
+  testWidgets(
+    'mobile portrait bottom sheet collapses cleanly on Animate Change and restores on Close',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          localDataCatalogProvider.overrideWith((ref) async => _mockCatalog),
+          offlinePacksProvider.overrideWith(_FakeOfflinePacksNotifier.new),
+          aoiSearchResultsProvider.overrideWith((ref) async => gmwSampleAois),
+          activeAoiStatsProvider.overrideWith((ref) async => null),
+          connectivityStatusProvider.overrideWith(
+            (ref) =>
+                Stream<ConnectivityStatus>.value(ConnectivityStatus.online),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: GmwTheme.light(),
+            home: MapScreen(
+              mapBuilder: (_, _) =>
+                  const SizedBox.expand(key: Key('mock_map_canvas')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Expand sheet before starting animation.
+      await tester.drag(
+        find.byKey(const Key('sheet_tab_layers')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      final expandedTop = tester
+          .getRect(find.byKey(const Key('sheet_tab_layers')))
+          .top;
+
+      // Start animation -> sheet collapses and stays clipped within bounds.
+      container
+          .read(changeAnimationProvider.notifier)
+          .startAnimation(startYear: 2015, endYear: 2025);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('change_animation_bar')), findsOneWidget);
+      final collapsedTop = tester
+          .getRect(find.byKey(const Key('sheet_tab_layers')))
+          .top;
+      expect(collapsedTop, greaterThan(expandedTop + 100));
+
+      // Close animation -> sheet restores to its prior expanded position.
+      await tester.tap(find.byKey(const Key('btn_anim_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('change_animation_bar')), findsNothing);
+      final restoredTop = tester
+          .getRect(find.byKey(const Key('sheet_tab_layers')))
+          .top;
+      expect((restoredTop - expandedTop).abs(), lessThan(40));
+    },
+  );
 }

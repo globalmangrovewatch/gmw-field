@@ -728,22 +728,6 @@ void main() {
       portolanVersion: '0.3.0',
       updatedAt: '2026-12-18T00:00:00Z',
       layers: {
-        GmwLayerId.mangroveAge2025: PortolanLayerAsset(
-          layerId: GmwLayerId.mangroveAge2025,
-          title: 'Mangrove Age 2025',
-          tileType: PortolanTileType.raster,
-          pmtilesUrl: 'https://example.org/age.pmtiles',
-          updatedAt: '2026-12-18T00:00:00Z',
-          estimatedMbPerAoi: 16,
-        ),
-        GmwLayerId.yearsSinceLoss: PortolanLayerAsset(
-          layerId: GmwLayerId.yearsSinceLoss,
-          title: 'Years Since Loss',
-          tileType: PortolanTileType.raster,
-          pmtilesUrl: 'https://example.org/loss.pmtiles',
-          updatedAt: '2026-12-18T00:00:00Z',
-          estimatedMbPerAoi: 16,
-        ),
         GmwLayerId.tidalMarshes: PortolanLayerAsset(
           layerId: GmwLayerId.tidalMarshes,
           title: 'Tidal Marshes',
@@ -755,9 +739,9 @@ void main() {
       },
     );
 
-    container.read(mapStateProvider.notifier)
-      ..toggleLayer(GmwLayerId.yearsSinceLoss)
-      ..toggleLayer(GmwLayerId.tidalMarshes);
+    container
+        .read(mapStateProvider.notifier)
+        .toggleLayer(GmwLayerId.tidalMarshes);
 
     final onlineStyle = jsonDecode(
       builder.buildStyleJson(
@@ -770,11 +754,6 @@ void main() {
 
     final sources = onlineStyle['sources']! as Map<String, Object?>;
     expect(
-      (sources[MapStyleBuilder.yearsSinceLossSourceId]!
-          as Map<String, Object?>)['type'],
-      'raster',
-    );
-    expect(
       (sources[MapStyleBuilder.tidalMarshesSourceId]!
           as Map<String, Object?>)['url'],
       'pmtiles://https://example.org/marshes.pmtiles',
@@ -782,26 +761,10 @@ void main() {
 
     final layers = (onlineStyle['layers']! as List<Object?>)
         .cast<Map<String, Object?>>();
-    final lossLayer = layers.firstWhere(
-      (l) => l['id'] == MapStyleBuilder.yearsSinceLossFillLayerId,
-    );
-    final ageLayer = layers.firstWhere(
-      (l) => l['id'] == MapStyleBuilder.age2025FillLayerId,
-    );
     final marshLayer = layers.firstWhere(
       (l) => l['id'] == MapStyleBuilder.tidalMarshesLayerId,
     );
 
-    expect(lossLayer['type'], 'raster');
-    expect(
-      (lossLayer['paint']! as Map<String, Object?>)['raster-resampling'],
-      'nearest',
-    );
-    expect(ageLayer['type'], 'raster');
-    expect(
-      (ageLayer['paint']! as Map<String, Object?>)['raster-resampling'],
-      'nearest',
-    );
     expect(marshLayer['type'], 'raster');
     final marshPaint = marshLayer['paint']! as Map<String, Object?>;
     expect(marshPaint['raster-resampling'], 'nearest');
@@ -810,9 +773,6 @@ void main() {
     // Offline without remote catalog: local raster packs still resolve as raster!
     const offlineRasterSources = ResolvedOfflineSources(
       layers: {
-        GmwLayerId.yearsSinceLoss: LocalPmTilesSource(
-          uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/yearsSinceLoss.pmtiles',
-        ),
         GmwLayerId.tidalMarshes: LocalPmTilesSource(
           uri: 'pmtiles://file:///tmp/offline_packs/country_BGD/tidalMarshes.pmtiles',
         ),
@@ -827,11 +787,6 @@ void main() {
       ),
     ) as Map<String, Object?>;
     final offlineSourcesMap = offlineStyle['sources']! as Map<String, Object?>;
-    expect(
-      (offlineSourcesMap[MapStyleBuilder.yearsSinceLossSourceId]!
-          as Map<String, Object?>)['type'],
-      'raster',
-    );
     expect(
       (offlineSourcesMap[MapStyleBuilder.tidalMarshesSourceId]!
           as Map<String, Object?>)['type'],

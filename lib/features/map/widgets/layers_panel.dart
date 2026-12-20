@@ -453,66 +453,6 @@ class _LayerLegend extends StatelessWidget {
           Text('Loss', style: labelStyle),
         ],
       ),
-      GmwLayerId.mangroveAge2025 => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 10,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(GmwRadii.full),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.4),
-              ),
-              gradient: LinearGradient(
-                colors: [
-                  scheme.primary,
-                  GmwColors.mangroveGain,
-                  GmwColors.brandLime,
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: GmwSpacing.gutterXs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('>40 years', style: labelStyle),
-              Text('20 yrs', style: labelStyle),
-              Text('1 year', style: labelStyle),
-            ],
-          ),
-        ],
-      ),
-      GmwLayerId.yearsSinceLoss => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 10,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(GmwRadii.full),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.4),
-              ),
-              gradient: LinearGradient(
-                colors: [
-                  GmwColors.alertRed,
-                  GmwColors.alertYellow,
-                  GmwColors.alertYellow.withValues(alpha: 0.25),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: GmwSpacing.gutterXs),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('1 year', style: labelStyle),
-              Text('20 yrs', style: labelStyle),
-              Text('40 years', style: labelStyle),
-            ],
-          ),
-        ],
-      ),
       GmwLayerId.deforestationAlerts => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

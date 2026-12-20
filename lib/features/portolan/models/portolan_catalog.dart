@@ -272,9 +272,14 @@ class PortolanCatalog {
     final rawLayers = json['layers'] as Map<String, Object?>? ?? const {};
     final parsedLayers = <GmwLayerId, PortolanLayerAsset>{};
     for (final entry in rawLayers.entries) {
-      final asset = PortolanLayerAsset.fromJson(
-        entry.value! as Map<String, Object?>,
-      );
+      final rawLayer = entry.value;
+      if (rawLayer is! Map<String, Object?>) continue;
+      final layerName = rawLayer['layerId'] as String?;
+      if (layerName == null ||
+          !GmwLayerId.values.any((v) => v.name == layerName)) {
+        continue;
+      }
+      final asset = PortolanLayerAsset.fromJson(rawLayer);
       parsedLayers[asset.layerId] = asset;
     }
     final rawStats = json['statsAsset'] as Map<String, Object?>?;

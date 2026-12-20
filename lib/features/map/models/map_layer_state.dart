@@ -10,8 +10,6 @@ enum GmwLayerId {
   mangroveExtent,
   mangroveExtent2020,
   mangroveChange,
-  mangroveAge2025,
-  yearsSinceLoss,
   deforestationAlerts,
   monthlyMosaics,
   tidalMarshes,
@@ -58,6 +56,7 @@ class MapLayerConfig {
   bool get hasPeriodSelectors => primaryPeriodTitle != null;
 
   MapLayerConfig copyWith({
+    String? subtitle,
     bool? enabled,
     double? opacity,
     String? primaryPeriodValue,
@@ -68,7 +67,7 @@ class MapLayerConfig {
     return MapLayerConfig(
       id: id,
       title: title,
-      subtitle: subtitle,
+      subtitle: subtitle ?? this.subtitle,
       enabled: enabled ?? this.enabled,
       opacity: opacity ?? this.opacity,
       primaryPeriodTitle: primaryPeriodTitle,

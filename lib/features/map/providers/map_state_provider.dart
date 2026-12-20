@@ -30,6 +30,47 @@ final mapBearingProvider = NotifierProvider<MapBearingNotifier, double>(
   MapBearingNotifier.new,
 );
 
+/// Formats the harmonized GMW Alerts subtitle (`GMW Alerts 2019 - Mmm-YYYY (20m)`).
+String formatAlertsSubtitle(MonthYear maxMonth) {
+  final lastMonth = maxMonth.format().replaceFirst(' ', '-');
+  return 'GMW Alerts 2019 - $lastMonth (20m)';
+}
+
+/// Formats a geographic coordinate pair as `22.15°N, 89.25°E`.
+String formatCoordinatesLabel({required double lat, required double lon}) {
+  final latDir = lat >= 0 ? 'N' : 'S';
+  final lonDir = lon >= 0 ? 'E' : 'W';
+  return '${lat.abs().toStringAsFixed(2)}°$latDir, '
+      '${lon.abs().toStringAsFixed(2)}°$lonDir';
+}
+
+/// High-frequency live map center coordinates so the Stats header reflects the
+/// current center of the map screen as the user pans without rebuilding all of
+/// [mapStateProvider].
+class MapCenterNotifier extends Notifier<({double lon, double lat})?> {
+  @override
+  ({double lon, double lat})? build() {
+    final cam = ref.read(initialAppSessionProvider)?.camera;
+    if (cam == null) return null;
+    return (lon: cam.lon, lat: cam.lat);
+  }
+
+  void update({required double lon, required double lat}) {
+    final current = state;
+    if (current != null &&
+        (current.lon - lon).abs() < 0.001 &&
+        (current.lat - lat).abs() < 0.001) {
+      return;
+    }
+    state = (lon: lon, lat: lat);
+  }
+}
+
+final mapCenterProvider =
+    NotifierProvider<MapCenterNotifier, ({double lon, double lat})?>(
+      MapCenterNotifier.new,
+    );
+
 class MapStateNotifier extends Notifier<MapState> {
   static const BasemapConfig _basemapConfig = BasemapConfig.fromEnvironment();
   static const MonthYear defaultAlertMinMonth = MonthYear(2020, 1);
@@ -57,8 +98,6 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveExtent,
         GmwLayerId.mangroveExtent2020,
         GmwLayerId.mangroveChange,
-        GmwLayerId.mangroveAge2025,
-        GmwLayerId.yearsSinceLoss,
         GmwLayerId.monthlyMosaics,
         GmwLayerId.tidalMarshes,
       ],
@@ -118,7 +157,7 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveExtent2020: const MapLayerConfig(
           id: GmwLayerId.mangroveExtent2020,
           title: 'Mangrove Extent 2020',
-          subtitle: 'High-res 10m baseline',
+          subtitle: 'GMW v4.0.23 2020 (10m)',
           enabled: false,
           opacity: 1.0,
         ),
@@ -217,24 +256,10 @@ class MapStateNotifier extends Notifier<MapState> {
             '1986',
           ],
         ),
-        GmwLayerId.mangroveAge2025: const MapLayerConfig(
-          id: GmwLayerId.mangroveAge2025,
-          title: 'Mangrove Age in 2025',
-          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
-          enabled: false,
-          opacity: 1.0,
-        ),
-        GmwLayerId.yearsSinceLoss: const MapLayerConfig(
-          id: GmwLayerId.yearsSinceLoss,
-          title: 'Years Since Mangrove Loss (2025)',
-          subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
-          enabled: false,
-          opacity: 1.0,
-        ),
         GmwLayerId.deforestationAlerts: MapLayerConfig(
           id: GmwLayerId.deforestationAlerts,
           title: 'Mangrove Disturbance Alerts',
-          subtitle: 'GMW Alerts (20m)',
+          subtitle: formatAlertsSubtitle(defaultAlertMaxMonth),
           enabled: true,
           opacity: 1.0,
           primaryPeriodTitle: 'Start Date',
@@ -257,7 +282,7 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.tidalMarshes: const MapLayerConfig(
           id: GmwLayerId.tidalMarshes,
           title: 'Tidal Marshes',
-          subtitle: 'Global 10m extent (2020)',
+          subtitle: 'Global Tidal Marshes 2020 (10m)',
           enabled: false,
           opacity: 1.0,
         ),
@@ -309,6 +334,7 @@ class MapStateNotifier extends Notifier<MapState> {
         }
         _restoredAlertDates = true;
         mergedLayers[entry.key] = base.copyWith(
+          subtitle: formatAlertsSubtitle(maxBound),
           enabled: saved.enabled,
           opacity: saved.opacity.clamp(0.0, 1.0),
           primaryPeriodValue: resolvedStart.format(),
@@ -453,6 +479,7 @@ class MapStateNotifier extends Notifier<MapState> {
 
     final updated = Map<GmwLayerId, MapLayerConfig>.from(state.layers)
       ..[GmwLayerId.deforestationAlerts] = current.copyWith(
+        subtitle: formatAlertsSubtitle(maxMonth),
         primaryPeriodValue: nextStart.format(),
         secondaryPeriodValue: nextEnd.format(),
         availablePrimaryPeriods: nextMonths,
@@ -578,6 +605,7 @@ class MapStateNotifier extends Notifier<MapState> {
   }
 
   void selectAoi(AreaOfInterest aoi) {
+    ref.read(mapCenterProvider.notifier).update(lon: aoi.lon, lat: aoi.lat);
     state = state.copyWith(
       activeAoi: aoi,
       cameraRequestId: state.cameraRequestId + 1,
@@ -636,6 +664,7 @@ class MapStateNotifier extends Notifier<MapState> {
     required double lat,
     double zoom = 12.0,
   }) {
+    ref.read(mapCenterProvider.notifier).update(lon: lon, lat: lat);
     state = state.copyWith(
       userLon: lon,
       userLat: lat,

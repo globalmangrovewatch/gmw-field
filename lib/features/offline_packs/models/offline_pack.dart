@@ -230,8 +230,6 @@ class OfflinePack {
       GmwLayerId.deforestationAlerts,
       GmwLayerId.mangroveExtent2020,
       GmwLayerId.mangroveChange,
-      GmwLayerId.mangroveAge2025,
-      GmwLayerId.yearsSinceLoss,
       GmwLayerId.monthlyMosaics,
       GmwLayerId.tidalMarshes,
     ];
@@ -249,8 +247,6 @@ class OfflinePack {
       GmwLayerId.mangroveExtent => 'Extent',
       GmwLayerId.mangroveExtent2020 => '10m',
       GmwLayerId.mangroveChange => 'Net Change',
-      GmwLayerId.mangroveAge2025 => 'Age',
-      GmwLayerId.yearsSinceLoss => 'Loss Age',
       GmwLayerId.deforestationAlerts => 'Alerts',
       GmwLayerId.monthlyMosaics => 'Mosaics',
       GmwLayerId.tidalMarshes => 'Tidal Marshes',

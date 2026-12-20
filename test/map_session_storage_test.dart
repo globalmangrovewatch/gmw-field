@@ -196,8 +196,6 @@ void main() {
         GmwLayerId.mangroveExtent,
         GmwLayerId.mangroveExtent2020,
         GmwLayerId.mangroveChange,
-        GmwLayerId.mangroveAge2025,
-        GmwLayerId.yearsSinceLoss,
         GmwLayerId.monthlyMosaics,
       ],
       layers: {
@@ -216,5 +214,50 @@ void main() {
     final state = container.read(mapStateProvider);
     expect(state.layerOrder.last, GmwLayerId.tidalMarshes);
     expect(state.layer(GmwLayerId.tidalMarshes).enabled, isFalse);
+  });
+
+  test('ignores removed mangroveAge2025 and yearsSinceLoss keys in legacy session JSON', () {
+    final legacyJson = <String, Object?>{
+      'version': 1,
+      'activeAoi': {
+        'id': _ecuadorAoi.id,
+        'name': _ecuadorAoi.name,
+        'lon': _ecuadorAoi.lon,
+        'lat': _ecuadorAoi.lat,
+        'defaultZoom': _ecuadorAoi.defaultZoom,
+        'west': _ecuadorAoi.west,
+        'south': _ecuadorAoi.south,
+        'east': _ecuadorAoi.east,
+        'north': _ecuadorAoi.north,
+        'extentLabel': _ecuadorAoi.extentLabel,
+        'netChangeLabel': _ecuadorAoi.netChangeLabel,
+        'gainLabel': _ecuadorAoi.gainLabel,
+        'lossLabel': _ecuadorAoi.lossLabel,
+        'recentAlerts': _ecuadorAoi.recentAlerts,
+      },
+      'basemap': 'satellite',
+      'activeSheetTab': 'layers',
+      'layerOrder': [
+        'deforestationAlerts',
+        'mangroveExtent',
+        'mangroveAge2025',
+        'yearsSinceLoss',
+        'tidalMarshes',
+      ],
+      'layers': {
+        'mangroveExtent': {'enabled': true, 'opacity': 0.8},
+        'mangroveAge2025': {'enabled': true, 'opacity': 1.0},
+        'yearsSinceLoss': {'enabled': true, 'opacity': 1.0},
+      },
+    };
+
+    final restored = PersistedAppSession.fromJson(legacyJson);
+    expect(restored, isNotNull);
+    expect(restored.layerOrder, [
+      GmwLayerId.deforestationAlerts,
+      GmwLayerId.mangroveExtent,
+      GmwLayerId.tidalMarshes,
+    ]);
+    expect(restored.layers.keys, [GmwLayerId.mangroveExtent]);
   });
 }
