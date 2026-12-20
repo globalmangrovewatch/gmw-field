@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
-import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
 
 /// Describes the locally persisted offline datasets available in the app's documents directory.
 @immutable

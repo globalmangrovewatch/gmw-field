@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
@@ -57,6 +59,8 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
     final aoi = mapState.activeAoi;
     final statsSnapshot = ref.watch(activeAoiStatsProvider).asData?.value;
 
+    final showMonthlyMosaics =
+        !kIsWeb || const BasemapConfig.fromEnvironment().hasPlanetTfoApiKey;
     final displayedLayers = <MapLayerConfig>[
       if (statsSnapshot != null) ...[
         mapState.layer(GmwLayerId.mangroveExtent),
@@ -64,6 +68,7 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
       ],
       for (final id in mapState.layerOrder)
         if (mapState.layer(id).enabled &&
+            (showMonthlyMosaics || id != GmwLayerId.monthlyMosaics) &&
             (statsSnapshot == null ||
                 (id != GmwLayerId.mangroveExtent &&
                     id != GmwLayerId.mangroveChange)))

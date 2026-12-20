@@ -1,0 +1,35 @@
+{
+    "name": "Global Mangrove Watch Field",
+    "short_name": "GMW Field",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#006A65",
+    "theme_color": "#006A65",
+    "description": "Global Mangrove Watch — Mangrove extent, change, disturbance alerts, and country statistics.",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

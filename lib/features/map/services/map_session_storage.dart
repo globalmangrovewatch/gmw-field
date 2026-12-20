@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
+import 'package:gmw_mobile/core/storage/app_text_store.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
-import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 /// Persisted map camera position and visible bounding box.
 @immutable
@@ -219,27 +217,24 @@ class PersistedAppSession {
   }
 }
 
-/// Atomic local JSON persistence for [PersistedAppSession].
+/// Atomic local JSON persistence for [PersistedAppSession] (file on IO,
+/// `window.localStorage` on Web).
 class MapSessionStorage {
-  MapSessionStorage({Future<Directory> Function()? documentsDirectoryProvider})
-    : _documentsDirectoryProvider =
-          documentsDirectoryProvider ?? getApplicationDocumentsDirectory;
+  MapSessionStorage({DocumentsDirectoryProvider? documentsDirectoryProvider})
+    : _store = AppTextStore(
+        documentsDirectoryProvider: documentsDirectoryProvider,
+      );
 
   static const String fileName = 'gmw_session_state.json';
 
-  final Future<Directory> Function() _documentsDirectoryProvider;
-
-  Future<File> _sessionFile() async {
-    final docsDir = await _documentsDirectoryProvider();
-    return File(p.join(docsDir.path, fileName));
-  }
+  final AppTextStore _store;
 
   /// Loads the previously saved session, or returns `null` if absent/corrupt.
   Future<PersistedAppSession?> load() async {
     try {
-      final file = await _sessionFile();
-      if (!await file.exists()) return null;
-      final decoded = jsonDecode(await file.readAsString());
+      final raw = await _store.read(fileName);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
       if (decoded is! Map<String, Object?>) return null;
       return PersistedAppSession.fromJson(decoded);
     } catch (_) {
@@ -247,37 +242,19 @@ class MapSessionStorage {
     }
   }
 
-  /// Atomically persists [session] to disk.
+  /// Atomically persists [session] to local storage.
   Future<void> save(PersistedAppSession session) async {
     try {
-      final file = await _sessionFile();
-      final parent = file.parent;
-      if (!await parent.exists()) {
-        await parent.create(recursive: true);
-      }
-      final payload = jsonEncode(session.toJson());
-      final tmpFile = File('${file.path}.tmp');
-      await tmpFile.writeAsString(payload, flush: true);
-      try {
-        await tmpFile.rename(file.path);
-      } catch (_) {
-        await file.writeAsString(payload, flush: true);
-        if (await tmpFile.exists()) {
-          await tmpFile.delete();
-        }
-      }
+      await _store.write(fileName, jsonEncode(session.toJson()), atomic: true);
     } catch (_) {
       // Never crash the UI if storage is temporarily unavailable.
     }
   }
 
-  /// Deletes the saved session file if present.
+  /// Deletes the saved session if present.
   Future<void> clear() async {
     try {
-      final file = await _sessionFile();
-      if (await file.exists()) {
-        await file.delete();
-      }
+      await _store.delete(fileName);
     } catch (_) {
       // Ignore cleanup errors.
     }

@@ -10,9 +10,9 @@ import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/mosaics/providers/planet_tfo_provider.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
 import 'package:gmw_mobile/features/offline_packs/providers/offline_packs_provider.dart';
-import 'package:gmw_mobile/features/offline_packs/services/pmtiles_v3.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
 import 'package:maplibre/maplibre.dart';
@@ -62,7 +62,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   String? _loadedMosaicsPeriod;
   int _loadedPlanetMosaicsCount = 0;
   String? _loadedCatalogUrl;
-  ConnectivityStatus _loadedConnectivity = ConnectivityStatus.offline;
+  ConnectivityStatus _loadedConnectivity = ConnectivityService.initialStatus;
   ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
   int _lastHandledCameraRequestId = 0;
   int _lastHandledNorthResetRequestId = 0;
@@ -80,7 +80,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         const ResolvedOfflineSources();
     final connectivity =
         ref.read(connectivityStatusProvider).asData?.value ??
-        ConnectivityStatus.offline;
+        ConnectivityService.initialStatus;
 
     _loadedBasemap = initialState.basemap;
     _loadedOrder = List<GmwLayerId>.from(initialState.layerOrder);
@@ -271,7 +271,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             const ResolvedOfflineSources(),
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
-            ConnectivityStatus.offline,
+            ConnectivityService.initialStatus,
         forceReload:
             next.userLon != previous.userLon ||
             next.userLat != previous.userLat,
@@ -293,7 +293,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             const ResolvedOfflineSources(),
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
-            ConnectivityStatus.offline,
+            ConnectivityService.initialStatus,
         forceReload: true,
       );
     });
@@ -314,7 +314,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             const ResolvedOfflineSources(),
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
-            ConnectivityStatus.offline,
+            ConnectivityService.initialStatus,
         forceReload: false,
       );
     });
@@ -334,7 +334,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         offlineSources: offlineSources,
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
-            ConnectivityStatus.offline,
+            ConnectivityService.initialStatus,
         forceReload: false,
       );
     });

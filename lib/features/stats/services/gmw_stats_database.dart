@@ -1,35 +1,29 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/storage/app_text_store.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
+import 'package:gmw_mobile/features/stats/services/stats_db_platform.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/common.dart';
 
 /// Offline SQLite reader for `gmw_stats.sqlite` (synced from Portolan SDI).
 class GmwStatsDatabase {
   GmwStatsDatabase({
-    Future<Directory> Function()? documentsDirectoryProvider,
+    this.documentsDirectoryProvider,
     AssetBundle? assetBundle,
     http.Client? httpClient,
-  }) : _documentsDirectoryProvider =
-           documentsDirectoryProvider ?? getApplicationDocumentsDirectory,
-       _assetBundle = assetBundle ?? rootBundle,
+  }) : _assetBundle = assetBundle ?? rootBundle,
        _httpClient = httpClient ?? http.Client();
 
   static const String bundledDbAsset = 'assets/sample_data/gmw_stats.sqlite';
   static const String bundledDbUpdatedAt = '2026-12-18T12:00:00Z';
-  static const String _statsSubdirectory = 'stats';
-  static const String _dbFileName = 'gmw_stats.sqlite';
 
-  final Future<Directory> Function() _documentsDirectoryProvider;
+  final DocumentsDirectoryProvider? documentsDirectoryProvider;
   final AssetBundle _assetBundle;
   final http.Client _httpClient;
 
-  Database? _db;
+  CommonDatabase? _db;
   String? _dbPath;
 
   bool get isOpen => _db != null;
@@ -39,45 +33,14 @@ class GmwStatsDatabase {
   Future<void> initialize() async {
     if (_db != null) return;
 
-    final docsDir = await _documentsDirectoryProvider();
-    final statsDir = Directory(p.join(docsDir.path, _statsSubdirectory));
-    if (!await statsDir.exists()) {
-      await statsDir.create(recursive: true);
-    }
-
-    final dbFile = File(p.join(statsDir.path, _dbFileName));
-    var needsBootstrap = !await dbFile.exists() || await dbFile.length() == 0;
-    if (!needsBootstrap) {
-      Database? probe;
-      try {
-        probe = sqlite3.open(dbFile.path, mode: OpenMode.readOnly);
-        final rows = probe.select(
-          "SELECT value FROM metadata WHERE key = 'updated_at'",
-        );
-        final existingUpdatedAt = rows.isNotEmpty
-            ? (rows.first['value'] as String? ?? '')
-            : '';
-        if (existingUpdatedAt.compareTo(bundledDbUpdatedAt) < 0) {
-          needsBootstrap = true;
-        }
-      } catch (_) {
-        needsBootstrap = true;
-      } finally {
-        probe?.close();
-      }
-    }
-
-    if (needsBootstrap) {
-      final byteData = await _assetBundle.load(bundledDbAsset);
-      final bytes = byteData.buffer.asUint8List(
-        byteData.offsetInBytes,
-        byteData.lengthInBytes,
-      );
-      await dbFile.writeAsBytes(bytes, flush: true);
-    }
-
-    _dbPath = dbFile.path;
-    _db = sqlite3.open(dbFile.path, mode: OpenMode.readOnly);
+    final handle = await openBundledStatsDb(
+      assetBundle: _assetBundle,
+      bundledDbAsset: bundledDbAsset,
+      bundledDbUpdatedAt: bundledDbUpdatedAt,
+      documentsDirectoryProvider: documentsDirectoryProvider,
+    );
+    _db = handle.db;
+    _dbPath = handle.path;
   }
 
   /// Downloads a newer `gmw_stats.sqlite` from Portolan S3, validates its schema,
@@ -88,52 +51,19 @@ class GmwStatsDatabase {
         .get(uri)
         .timeout(const Duration(seconds: 30));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException(
+      throw http.ClientException(
         'HTTP ${response.statusCode} downloading $sqliteUrl',
-        uri: uri,
+        uri,
       );
     }
 
-    final docsDir = await _documentsDirectoryProvider();
-    final statsDir = Directory(p.join(docsDir.path, _statsSubdirectory));
-    if (!await statsDir.exists()) {
-      await statsDir.create(recursive: true);
-    }
-
-    final tmpFile = File(p.join(statsDir.path, '$_dbFileName.tmp'));
-    final targetFile = File(p.join(statsDir.path, _dbFileName));
-    await tmpFile.writeAsBytes(response.bodyBytes, flush: true);
-
-    // Validate the downloaded SQLite database before swapping.
-    Database? probe;
-    try {
-      probe = sqlite3.open(tmpFile.path, mode: OpenMode.readOnly);
-      final check = probe.select(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='aois'",
-      );
-      if (check.isEmpty) {
-        throw const FormatException('Downloaded SQLite DB missing aois table');
-      }
-    } catch (_) {
-      probe?.close();
-      if (await tmpFile.exists()) {
-        await tmpFile.delete();
-      }
-      rethrow;
-    }
-    probe.close();
-
-    // Close existing handle before replacing file on disk.
-    _db?.close();
-    _db = null;
-
-    if (await targetFile.exists()) {
-      await targetFile.delete();
-    }
-    await tmpFile.rename(targetFile.path);
-
-    _dbPath = targetFile.path;
-    _db = sqlite3.open(targetFile.path, mode: OpenMode.readOnly);
+    final handle = await replaceStatsDbWithBytes(
+      bytes: response.bodyBytes,
+      currentDb: _db,
+      documentsDirectoryProvider: documentsDirectoryProvider,
+    );
+    _db = handle.db;
+    _dbPath = handle.path;
     return true;
   }
 

@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:gmw_mobile/core/config/basemap_config.dart';
+import 'package:gmw_mobile/core/storage/app_text_store.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 /// Dynamically discovers available visual mosaics from the Planet Tropical
 /// Forest Observatory (TFO) Basemaps API and caches only the metadata locally
@@ -13,17 +11,18 @@ import 'package:path_provider/path_provider.dart';
 class PlanetTfoService {
   PlanetTfoService({
     http.Client? httpClient,
-    Future<Directory> Function()? documentsDirectoryProvider,
+    DocumentsDirectoryProvider? documentsDirectoryProvider,
     this.basemapConfig = const BasemapConfig.fromEnvironment(),
   }) : _httpClient = httpClient ?? http.Client(),
-       _documentsDirectoryProvider =
-           documentsDirectoryProvider ?? getApplicationDocumentsDirectory;
+       _store = AppTextStore(
+         documentsDirectoryProvider: documentsDirectoryProvider,
+       );
 
   static const String _cacheFileName = 'planet_tfo_mosaics_cache.json';
   static const int _maxPages = 5;
 
   final http.Client _httpClient;
-  final Future<Directory> Function() _documentsDirectoryProvider;
+  final AppTextStore _store;
   final BasemapConfig basemapConfig;
 
   /// Fetches the latest visual mosaics from Planet TFO (newest first),
@@ -60,9 +59,9 @@ class PlanetTfoService {
           .get(nextUri, headers: const {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 12));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
+        throw http.ClientException(
           'HTTP ${response.statusCode} fetching Planet TFO mosaics',
-          uri: nextUri,
+          nextUri,
         );
       }
 
@@ -94,11 +93,9 @@ class PlanetTfoService {
 
   Future<void> _saveCache(List<PlanetTfoMosaic> mosaics) async {
     try {
-      final docsDir = await _documentsDirectoryProvider();
-      final cacheFile = File(p.join(docsDir.path, _cacheFileName));
-      await cacheFile.writeAsString(
+      await _store.write(
+        _cacheFileName,
         jsonEncode([for (final m in mosaics) m.toJson()]),
-        flush: true,
       );
     } catch (_) {
       // Best-effort offline cache.
@@ -107,10 +104,9 @@ class PlanetTfoService {
 
   Future<List<PlanetTfoMosaic>> _loadCache() async {
     try {
-      final docsDir = await _documentsDirectoryProvider();
-      final cacheFile = File(p.join(docsDir.path, _cacheFileName));
-      if (!await cacheFile.exists()) return const [];
-      final raw = jsonDecode(await cacheFile.readAsString()) as List<Object?>;
+      final rawText = await _store.read(_cacheFileName);
+      if (rawText == null || rawText.isEmpty) return const [];
+      final raw = jsonDecode(rawText) as List<Object?>;
       return [
         for (final item in raw)
           if (item is Map<String, Object?>) PlanetTfoMosaic.fromJson(item),
