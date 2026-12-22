@@ -1377,4 +1377,106 @@ void main() {
     expect(GmwColors.mangroveExtent2020, const Color(0xFF00C5BD));
     expect(GmwColors.tidalMarsh, const Color(0xFFC8A96A));
   });
+
+  test('in-place static change & alerts filter helpers and MapLayerConfig value equality', () {
+    expect(
+      MapStyleBuilder.buildStaticChangeFilter(startYear: 2000, endYear: 2020),
+      [
+        '!=',
+        [
+          'slice',
+          ['get', 'm'],
+          15,
+          16,
+        ],
+        [
+          'slice',
+          ['get', 'm'],
+          35,
+          36,
+        ],
+      ],
+    );
+    expect(
+      MapStyleBuilder.buildStaticChangeColorExpression(
+        startYear: 2000,
+        endYear: 2020,
+      ),
+      [
+        'case',
+        [
+          'all',
+          [
+            '==',
+            [
+              'slice',
+              ['get', 'm'],
+              15,
+              16,
+            ],
+            '0',
+          ],
+          [
+            '==',
+            [
+              'slice',
+              ['get', 'm'],
+              35,
+              36,
+            ],
+            '1',
+          ],
+        ],
+        '#A6CB10',
+        '#EB6240',
+      ],
+    );
+
+    // Full alerts date range produces null filter (no-op clear).
+    expect(
+      MapStyleBuilder.buildAlertsDateFilter(
+        portolanCatalog: null,
+        startLabel: 'Jan 2020',
+        endLabel: 'Oct 2026',
+      ),
+      isNull,
+    );
+    // Narrowed alerts date range produces exact months_since_alert bounds.
+    expect(
+      MapStyleBuilder.buildAlertsDateFilter(
+        portolanCatalog: null,
+        startLabel: 'Jan 2026',
+        endLabel: 'Sep 2026',
+      ),
+      [
+        'all',
+        [
+          '>=',
+          ['get', 'months_since_alert'],
+          1,
+        ],
+        [
+          '<=',
+          ['get', 'months_since_alert'],
+          9,
+        ],
+      ],
+    );
+
+    const a = MapLayerConfig(
+      id: GmwLayerId.mangroveExtent,
+      title: 'Mangrove Extent',
+      subtitle: 'GMW v4.1.12 1985 - 2025 (30m)',
+      enabled: true,
+      opacity: 1.0,
+      primaryPeriodTitle: 'Year',
+      primaryPeriodValue: '2025 (Latest)',
+      availablePrimaryPeriods: ['2025 (Latest)', '2024'],
+    );
+    final b = a.copyWith(opacity: 1.0);
+    final c = a.copyWith(opacity: 0.5);
+    expect(a, equals(b));
+    expect(a.hashCode, equals(b.hashCode));
+    expect(a, isNot(equals(c)));
+  });
 }

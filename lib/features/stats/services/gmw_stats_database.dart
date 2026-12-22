@@ -14,7 +14,8 @@ class GmwStatsDatabase {
     AssetBundle? assetBundle,
     http.Client? httpClient,
   }) : _assetBundle = assetBundle ?? rootBundle,
-       _httpClient = httpClient ?? http.Client();
+       _httpClient = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null;
 
   static const String bundledDbAsset = 'assets/sample_data/gmw_stats.sqlite';
   static const String bundledDbUpdatedAt = '2026-12-18T12:00:00Z';
@@ -22,9 +23,14 @@ class GmwStatsDatabase {
   final DocumentsDirectoryProvider? documentsDirectoryProvider;
   final AssetBundle _assetBundle;
   final http.Client _httpClient;
+  final bool _ownsHttpClient;
 
   CommonDatabase? _db;
   String? _dbPath;
+  bool _hasMonthlyAlerts = false;
+  bool _hasAgeLossRows = false;
+  int? _dbSnapshotIdx;
+  String _dbUpdatedAt = '';
 
   bool get isOpen => _db != null;
   String? get dbPath => _dbPath;
@@ -41,6 +47,44 @@ class GmwStatsDatabase {
     );
     _db = handle.db;
     _dbPath = handle.path;
+    _primeDbMetadata();
+  }
+
+  void _primeDbMetadata() {
+    final db = _db;
+    if (db == null) {
+      _hasMonthlyAlerts = false;
+      _hasAgeLossRows = false;
+      _dbSnapshotIdx = null;
+      _dbUpdatedAt = '';
+      return;
+    }
+    _dbUpdatedAt = getMetadata('updated_at') ?? '';
+    _hasMonthlyAlerts = db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alert_monthly_counts'",
+        )
+        .isNotEmpty;
+    if (_hasMonthlyAlerts) {
+      final snapshotRows = db.select(
+        'SELECT MAX(year * 12 + (month - 1)) AS max_idx '
+        'FROM alert_monthly_counts',
+      );
+      _dbSnapshotIdx =
+          snapshotRows.isNotEmpty && snapshotRows.first['max_idx'] != null
+          ? (snapshotRows.first['max_idx'] as num).toInt()
+          : null;
+    } else {
+      _dbSnapshotIdx = null;
+    }
+    final hasAgeLossTable = db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='age_loss_stats'",
+        )
+        .isNotEmpty;
+    _hasAgeLossRows =
+        hasAgeLossTable &&
+        db.select('SELECT 1 FROM age_loss_stats LIMIT 1').isNotEmpty;
   }
 
   /// Downloads a newer `gmw_stats.sqlite` from Portolan S3, validates its schema,
@@ -64,6 +108,7 @@ class GmwStatsDatabase {
     );
     _db = handle.db;
     _dbPath = handle.path;
+    _primeDbMetadata();
     return true;
   }
 
@@ -286,75 +331,53 @@ class GmwStatsDatabase {
     var alertBuckets = aoi.alertAgeBuckets;
     var alertMonthlySeries = const <AlertMonthlyPoint>[];
 
-    final hasMonthlyAlerts = db
-        .select(
-          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alert_monthly_counts'",
-        )
-        .isNotEmpty;
-    if (hasMonthlyAlerts) {
+    if (_hasMonthlyAlerts) {
       final startMonth = MonthYear.tryParseLabel(alertRefMonth);
       final endMonth = MonthYear.tryParseLabel(alertTargetMonth);
-      final startYm = startMonth != null
-          ? startMonth.year * 100 + startMonth.month
-          : 0;
-      final endYm = endMonth != null
-          ? endMonth.year * 100 + endMonth.month
-          : 999999;
-      final monthlyAgg = db.select(
-        '''
-        SELECT
-          COALESCE(SUM(alert_count), 0) AS total_alerts,
-          COALESCE(SUM(age_gt_24m), 0) AS age_gt_24m,
-          COALESCE(SUM(age_12_24m), 0) AS age_12_24m,
-          COALESCE(SUM(age_6_12m), 0) AS age_6_12m,
-          COALESCE(SUM(age_3_6m), 0) AS age_3_6m,
-          COALESCE(SUM(age_lt_3m), 0) AS age_lt_3m
-        FROM alert_monthly_counts
-        WHERE aoi_id = ? AND (year * 100 + month) BETWEEN ? AND ?
-        ''',
-        [aoiId, startYm, endYm],
-      );
-      if (monthlyAgg.isNotEmpty) {
-        final row = monthlyAgg.first;
-        totalAlerts = (row['total_alerts'] as num).toInt();
-        alertBuckets = [
-          (row['age_gt_24m'] as num).toInt(),
-          (row['age_12_24m'] as num).toInt(),
-          (row['age_6_12m'] as num).toInt(),
-          (row['age_3_6m'] as num).toInt(),
-          (row['age_lt_3m'] as num).toInt(),
-        ];
-      }
-
-      final snapshotRows = db.select(
-        'SELECT MAX(year * 12 + (month - 1)) AS max_idx '
-        'FROM alert_monthly_counts',
-      );
-      final dbSnapshotIdx =
-          snapshotRows.isNotEmpty && snapshotRows.first['max_idx'] != null
-          ? (snapshotRows.first['max_idx'] as num).toInt()
-          : null;
+      final startY = startMonth?.year ?? 0;
+      final startM = startMonth?.month ?? 1;
+      final endY = endMonth?.year ?? 9999;
+      final endM = endMonth?.month ?? 12;
 
       final monthlyRows = db.select(
         '''
-        SELECT year, month, alert_count
+        SELECT year, month, alert_count,
+               age_gt_24m, age_12_24m, age_6_12m, age_3_6m, age_lt_3m
         FROM alert_monthly_counts
-        WHERE aoi_id = ? AND (year * 100 + month) BETWEEN ? AND ?
+        WHERE aoi_id = ?
+          AND (year > ? OR (year = ? AND month >= ?))
+          AND (year < ? OR (year = ? AND month <= ?))
         ORDER BY year ASC, month ASC
         ''',
-        [aoiId, startYm, endYm],
+        [aoiId, startY, startY, startM, endY, endY, endM],
       );
+
+      var sumTotal = 0;
+      var sumGt24 = 0;
+      var sum12to24 = 0;
+      var sum6to12 = 0;
+      var sum3to6 = 0;
+      var sumLt3 = 0;
       final countByMonthIdx = <int, int>{};
       int? firstRowIdx;
       int? lastRowIdx;
       for (final row in monthlyRows) {
         final year = (row['year'] as num).toInt();
         final month = (row['month'] as num).toInt();
+        final count = (row['alert_count'] as num).toInt();
+        sumTotal += count;
+        sumGt24 += (row['age_gt_24m'] as num).toInt();
+        sum12to24 += (row['age_12_24m'] as num).toInt();
+        sum6to12 += (row['age_6_12m'] as num).toInt();
+        sum3to6 += (row['age_3_6m'] as num).toInt();
+        sumLt3 += (row['age_lt_3m'] as num).toInt();
         final idx = year * 12 + (month - 1);
-        countByMonthIdx[idx] = (row['alert_count'] as num).toInt();
+        countByMonthIdx[idx] = count;
         firstRowIdx ??= idx;
         lastRowIdx = idx;
       }
+      totalAlerts = sumTotal;
+      alertBuckets = [sumGt24, sum12to24, sum6to12, sum3to6, sumLt3];
 
       int? rangeStartIdx;
       int? rangeEndIdx;
@@ -369,7 +392,7 @@ class GmwStatsDatabase {
       }
 
       if (rangeStartIdx != null && rangeEndIdx != null) {
-        final snapshotIdx = dbSnapshotIdx ?? rangeEndIdx;
+        final snapshotIdx = _dbSnapshotIdx ?? rangeEndIdx;
         final series = <AlertMonthlyPoint>[];
         for (var idx = rangeStartIdx; idx <= rangeEndIdx; idx++) {
           final year = idx ~/ 12;
@@ -411,18 +434,21 @@ class GmwStatsDatabase {
       }
     }
 
-    // 5. Age & years since loss.
-    final ageLossRows = db.select(
-      'SELECT median_age_years, years_since_loss_median '
-      'FROM age_loss_stats WHERE aoi_id = ?',
-      [aoiId],
-    );
-    final medianAge = ageLossRows.isNotEmpty
-        ? (ageLossRows.first['median_age_years'] as num).toDouble()
-        : null;
-    final yearsSinceLoss = ageLossRows.isNotEmpty
-        ? (ageLossRows.first['years_since_loss_median'] as num).toDouble()
-        : null;
+    // 5. Age & years since loss (skipped when table is empty).
+    double? medianAge;
+    double? yearsSinceLoss;
+    if (_hasAgeLossRows) {
+      final ageLossRows = db.select(
+        'SELECT median_age_years, years_since_loss_median '
+        'FROM age_loss_stats WHERE aoi_id = ?',
+        [aoiId],
+      );
+      if (ageLossRows.isNotEmpty) {
+        medianAge = (ageLossRows.first['median_age_years'] as num).toDouble();
+        yearsSinceLoss = (ageLossRows.first['years_since_loss_median'] as num)
+            .toDouble();
+      }
+    }
 
     return AoiStatsSnapshot(
       aoi: aoi,
@@ -444,7 +470,7 @@ class GmwStatsDatabase {
       alertMonthlySeries: alertMonthlySeries,
       medianAgeYears: medianAge,
       yearsSinceLossMedian: yearsSinceLoss,
-      dbUpdatedAt: getMetadata('updated_at') ?? '',
+      dbUpdatedAt: _dbUpdatedAt,
     );
   }
 
@@ -489,5 +515,8 @@ class GmwStatsDatabase {
   void close() {
     _db?.close();
     _db = null;
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
   }
 }

@@ -22,12 +22,13 @@ class LayersPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final mapState = ref.watch(mapStateProvider);
+    final basemap = ref.watch(mapStateProvider.select((s) => s.basemap));
+    final layerOrder = ref.watch(mapStateProvider.select((s) => s.layerOrder));
     final notifier = ref.read(mapStateProvider.notifier);
     final showSatelliteBasemap = !kIsWeb || _basemapConfig.hasMapboxToken;
     final showMonthlyMosaics = !kIsWeb || _basemapConfig.hasPlanetTfoApiKey;
     final visibleLayerOrder = [
-      for (final id in mapState.layerOrder)
+      for (final id in layerOrder)
         if (showMonthlyMosaics || id != GmwLayerId.monthlyMosaics) id,
     ];
 
@@ -58,7 +59,7 @@ class LayersPanel extends ConsumerWidget {
                   key: const Key('basemap_satellite'),
                   label: 'Satellite',
                   icon: Icons.satellite_alt,
-                  selected: mapState.basemap == BasemapMode.satellite,
+                  selected: basemap == BasemapMode.satellite,
                   onTap: () => notifier.setBasemap(BasemapMode.satellite),
                 ),
               ),
@@ -69,7 +70,7 @@ class LayersPanel extends ConsumerWidget {
                 key: const Key('basemap_light'),
                 label: 'Light',
                 icon: Icons.light_mode_outlined,
-                selected: mapState.basemap == BasemapMode.light,
+                selected: basemap == BasemapMode.light,
                 onTap: () => notifier.setBasemap(BasemapMode.light),
               ),
             ),
@@ -79,7 +80,7 @@ class LayersPanel extends ConsumerWidget {
                 key: const Key('basemap_dark'),
                 label: 'Dark',
                 icon: Icons.dark_mode_outlined,
-                selected: mapState.basemap == BasemapMode.dark,
+                selected: basemap == BasemapMode.dark,
                 onTap: () => notifier.setBasemap(BasemapMode.dark),
               ),
             ),
@@ -101,8 +102,8 @@ class LayersPanel extends ConsumerWidget {
             }
             final movedId = visibleLayerOrder[oldVisibleIndex];
             final targetId = visibleLayerOrder[newVisibleIndex];
-            final realOld = mapState.layerOrder.indexOf(movedId);
-            final realNew = mapState.layerOrder.indexOf(targetId);
+            final realOld = layerOrder.indexOf(movedId);
+            final realNew = layerOrder.indexOf(targetId);
             if (realOld >= 0 && realNew >= 0) {
               notifier.reorderLayer(realOld, realNew);
             }
@@ -130,7 +131,7 @@ class LayersPanel extends ConsumerWidget {
                     ? GmwSpacing.gutterMd
                     : 0,
               ),
-              child: _LayerCard(config: mapState.layer(layerId), index: index),
+              child: _LayerCard(layerId: layerId, index: index),
             );
           },
         ),
@@ -214,15 +215,16 @@ class _BasemapCard extends StatelessWidget {
 }
 
 class _LayerCard extends ConsumerWidget {
-  const _LayerCard({required this.config, required this.index});
+  const _LayerCard({required this.layerId, required this.index});
 
-  final MapLayerConfig config;
+  final GmwLayerId layerId;
   final int index;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final config = ref.watch(mapStateProvider.select((s) => s.layer(layerId)));
     final notifier = ref.read(mapStateProvider.notifier);
 
     return Container(

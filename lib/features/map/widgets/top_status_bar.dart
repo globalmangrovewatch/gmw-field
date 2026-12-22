@@ -52,12 +52,13 @@ class _TopStatusBarState extends ConsumerState<TopStatusBar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final mapState = ref.watch(mapStateProvider);
+    final activeAoi = ref.watch(mapStateProvider.select((s) => s.activeAoi));
     final connectivityAsync = ref.watch(connectivityStatusProvider);
     final connectivity =
         connectivityAsync.asData?.value ?? ConnectivityService.initialStatus;
-    final searchResultsAsync = ref.watch(aoiSearchResultsProvider);
-    final results = searchResultsAsync.asData?.value ?? gmwSampleAois;
+    final results = _dropdownOpen
+        ? (ref.watch(aoiSearchResultsProvider).asData?.value ?? gmwSampleAois)
+        : const <AreaOfInterest>[];
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -147,7 +148,7 @@ class _TopStatusBarState extends ConsumerState<TopStatusBar> {
                               const SizedBox(width: GmwSpacing.gutterXs),
                               Expanded(
                                 child: Text(
-                                  mapState.activeAoi.name,
+                                  activeAoi.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.titleMedium?.copyWith(
@@ -169,7 +170,7 @@ class _TopStatusBarState extends ConsumerState<TopStatusBar> {
                 const SizedBox(width: GmwSpacing.gutterSm),
                 _ConnectivityPill(
                   status: connectivity,
-                  aoiCached: mapState.activeAoi.isCachedOffline,
+                  aoiCached: activeAoi.isCachedOffline,
                 ),
               ],
             ],
@@ -218,7 +219,7 @@ class _TopStatusBarState extends ConsumerState<TopStatusBar> {
                               vertical: GmwSpacing.gutterSm,
                             ),
                             decoration: BoxDecoration(
-                              color: aoi.id == mapState.activeAoi.id
+                              color: aoi.id == activeAoi.id
                                   ? scheme.surfaceContainerLow
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(GmwRadii.md),

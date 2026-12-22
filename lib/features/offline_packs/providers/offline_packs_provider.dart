@@ -19,9 +19,11 @@ final localDataCatalogProvider = FutureProvider<LocalDataCatalog>((ref) async {
   return service.prepareLocalData();
 });
 
-final offlinePackManagerProvider = Provider<OfflinePackManager>(
-  (ref) => OfflinePackManager(),
-);
+final offlinePackManagerProvider = Provider<OfflinePackManager>((ref) {
+  final manager = OfflinePackManager();
+  ref.onDispose(manager.close);
+  return manager;
+});
 
 @immutable
 class ActiveDownloadState {
@@ -156,10 +158,24 @@ class OfflinePacksNotifier extends AsyncNotifier<List<OfflinePack>> {
           );
         },
       );
+      final currentPacks = state.asData?.value ?? const <OfflinePack>[];
+      final List<OfflinePack> updatedList;
       if (updatedPack == null) {
         ref.read(expandedPackIdsProvider.notifier).collapse(packId);
+        updatedList = [
+          for (final pack in currentPacks)
+            if (pack.id != packId) pack,
+        ];
+      } else {
+        final syncedPack = manager.evaluateSyncStatus(updatedPack, catalog);
+        final exists = currentPacks.any((p) => p.id == packId);
+        updatedList = exists
+            ? [
+                for (final pack in currentPacks)
+                  if (pack.id == packId) syncedPack else pack,
+              ]
+            : [syncedPack, ...currentPacks];
       }
-      final updatedList = await manager.loadPacks(catalog: catalog);
       state = AsyncData(updatedList);
       downloadNotifier.clear();
       return updatedPack;

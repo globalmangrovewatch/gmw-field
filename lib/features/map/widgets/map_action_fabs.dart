@@ -33,12 +33,14 @@ class NorthArrowButton extends StatelessWidget {
         onPressed: onPressed,
         child: Transform.rotate(
           angle: -bearingDegrees * math.pi / 180.0,
-          child: CustomPaint(
-            size: const Size(26, 26),
-            painter: _CompassNeedlePainter(
-              northColor: GmwColors.alertRed,
-              southColor: scheme.outline,
-              pivotColor: scheme.surfaceContainerLowest,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: const Size(26, 26),
+              painter: _CompassNeedlePainter(
+                northColor: GmwColors.alertRed,
+                southColor: scheme.outline,
+                pivotColor: scheme.surfaceContainerLowest,
+              ),
             ),
           ),
         ),

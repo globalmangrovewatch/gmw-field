@@ -14,6 +14,7 @@ class PlanetTfoService {
     DocumentsDirectoryProvider? documentsDirectoryProvider,
     this.basemapConfig = const BasemapConfig.fromEnvironment(),
   }) : _httpClient = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null,
        _store = AppTextStore(
          documentsDirectoryProvider: documentsDirectoryProvider,
        );
@@ -22,8 +23,15 @@ class PlanetTfoService {
   static const int _maxPages = 5;
 
   final http.Client _httpClient;
+  final bool _ownsHttpClient;
   final AppTextStore _store;
   final BasemapConfig basemapConfig;
+
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+  }
 
   /// Fetches the latest visual mosaics from Planet TFO (newest first),
   /// falling back to the local metadata cache when offline.

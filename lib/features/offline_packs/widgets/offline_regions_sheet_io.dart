@@ -172,330 +172,334 @@ class OfflineRegionsSheet extends ConsumerWidget {
         .where((id) => id != GmwLayerId.mangroveExtent)
         .toList();
 
-    final action = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final theme = Theme.of(context);
-            final scheme = theme.colorScheme;
-            final filteredCountries = countryFilter.isEmpty
-                ? countries
-                : countries
-                      .where(
-                        (c) =>
-                            c.name.toLowerCase().contains(
-                              countryFilter.toLowerCase(),
-                            ) ||
-                            c.id.toLowerCase().contains(
-                              countryFilter.toLowerCase(),
-                            ),
-                      )
-                      .toList();
-            final effectiveCountries = filteredCountries.isNotEmpty
-                ? filteredCountries
-                : countries;
-            if (!effectiveCountries.contains(selectedCountry)) {
-              selectedCountry = effectiveCountries.first;
-            }
+    final String? action;
+    try {
+      action = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              final theme = Theme.of(context);
+              final scheme = theme.colorScheme;
+              final filteredCountries = countryFilter.isEmpty
+                  ? countries
+                  : countries
+                        .where(
+                          (c) =>
+                              c.name.toLowerCase().contains(
+                                countryFilter.toLowerCase(),
+                              ) ||
+                              c.id.toLowerCase().contains(
+                                countryFilter.toLowerCase(),
+                              ),
+                        )
+                        .toList();
+              final effectiveCountries = filteredCountries.isNotEmpty
+                  ? filteredCountries
+                  : countries;
+              if (!effectiveCountries.contains(selectedCountry)) {
+                selectedCountry = effectiveCountries.first;
+              }
 
-            final selectedPackId = OfflinePack.packIdForCountry(
-              selectedCountry.id,
-            );
-            final existingPack = existingById[selectedPackId];
-            final alreadyDownloaded = existingPack != null;
-            final countryBbox = GeoBbox(
-              west: selectedCountry.west,
-              south: selectedCountry.south,
-              east: selectedCountry.east,
-              north: selectedCountry.north,
-            );
-            final basemapEst = BasemapTileDownloader.estimateForBbox(
-              countryBbox,
-            );
+              final selectedPackId = OfflinePack.packIdForCountry(
+                selectedCountry.id,
+              );
+              final existingPack = existingById[selectedPackId];
+              final alreadyDownloaded = existingPack != null;
+              final countryBbox = GeoBbox(
+                west: selectedCountry.west,
+                south: selectedCountry.south,
+                east: selectedCountry.east,
+                north: selectedCountry.north,
+              );
+              final basemapEst = BasemapTileDownloader.estimateForBbox(
+                countryBbox,
+              );
 
-            return AlertDialog(
-              title: const Text('Download Country'),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Country (${countries.length} available)',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: GmwSpacing.gutterXs),
-                      if (countries.length > 10) ...[
-                        TextField(
-                          key: const Key('input_filter_download_country'),
-                          controller: filterController,
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            prefixIcon: Icon(Icons.search, size: 18),
-                            hintText: 'Filter countries…',
-                            border: OutlineInputBorder(),
+              return AlertDialog(
+                title: const Text('Download Country'),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Country (${countries.length} available)',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
-                          onChanged: (value) {
-                            setDialogState(() {
-                              countryFilter = value.trim();
-                            });
-                          },
                         ),
                         const SizedBox(height: GmwSpacing.gutterXs),
-                      ],
-                      KeyedSubtree(
-                        key: const Key('dropdown_download_country'),
-                        child: DropdownButtonFormField<AreaOfInterest>(
-                          key: ValueKey(
-                            'dropdown_download_country_${selectedCountry.id}_${effectiveCountries.length}',
-                          ),
-                          initialValue: selectedCountry,
-                          isExpanded: true,
-                          menuMaxHeight: 340,
-                          decoration: const InputDecoration(
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: GmwSpacing.gutterMd,
-                              vertical: GmwSpacing.gutterSm,
+                        if (countries.length > 10) ...[
+                          TextField(
+                            key: const Key('input_filter_download_country'),
+                            controller: filterController,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              prefixIcon: Icon(Icons.search, size: 18),
+                              hintText: 'Filter countries…',
+                              border: OutlineInputBorder(),
                             ),
+                            onChanged: (value) {
+                              setDialogState(() {
+                                countryFilter = value.trim();
+                              });
+                            },
                           ),
-                          items: [
-                            for (final c in effectiveCountries)
-                              DropdownMenuItem<AreaOfInterest>(
-                                value: c,
-                                child: Text(
-                                  existingById.containsKey(
-                                        OfflinePack.packIdForCountry(c.id),
-                                      )
-                                      ? '${c.name} (Downloaded)'
-                                      : c.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (next) {
-                            if (next != null) {
-                              setDialogState(() => selectedCountry = next);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: GmwSpacing.gutterMd),
-                      if (alreadyDownloaded)
-                        Container(
-                          padding: const EdgeInsets.all(GmwSpacing.gutterMd),
-                          decoration: BoxDecoration(
-                            color: scheme.secondaryContainer.withValues(
-                              alpha: 0.45,
+                          const SizedBox(height: GmwSpacing.gutterXs),
+                        ],
+                        KeyedSubtree(
+                          key: const Key('dropdown_download_country'),
+                          child: DropdownButtonFormField<AreaOfInterest>(
+                            key: ValueKey(
+                              'dropdown_download_country_${selectedCountry.id}_${effectiveCountries.length}',
                             ),
-                            borderRadius: BorderRadius.circular(GmwRadii.md),
-                            border: Border.all(color: scheme.outlineVariant),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.offline_pin_outlined,
-                                color: scheme.primary,
+                            initialValue: selectedCountry,
+                            isExpanded: true,
+                            menuMaxHeight: 340,
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: GmwSpacing.gutterMd,
+                                vertical: GmwSpacing.gutterSm,
                               ),
-                              const SizedBox(width: GmwSpacing.gutterSm),
-                              Expanded(
-                                child: Text(
-                                  '${selectedCountry.name} is already cached (${existingPack.formattedSizeLabel}). Expand its card to add or remove years and layers without duplicate downloads.',
-                                  style: theme.textTheme.bodyMedium,
+                            ),
+                            items: [
+                              for (final c in effectiveCountries)
+                                DropdownMenuItem<AreaOfInterest>(
+                                  value: c,
+                                  child: Text(
+                                    existingById.containsKey(
+                                          OfflinePack.packIdForCountry(c.id),
+                                        )
+                                        ? '${c.name} (Downloaded)'
+                                        : c.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
                             ],
+                            onChanged: (next) {
+                              if (next != null) {
+                                setDialogState(() => selectedCountry = next);
+                              }
+                            },
                           ),
-                        )
-                      else ...[
-                        _YearGridSelector(
-                          idPrefix: 'dialog',
-                          committedYears: const <int>{},
-                          selectedYears: selectedYears,
-                          onToggleYear: (year) {
-                            setDialogState(() {
-                              if (selectedYears.contains(year)) {
-                                selectedYears.remove(year);
-                              } else {
-                                selectedYears.add(year);
-                              }
-                            });
-                          },
-                          onToggleAll: () {
-                            setDialogState(() {
-                              if (selectedYears.length == 41) {
-                                selectedYears.clear();
-                              } else {
-                                selectedYears
-                                  ..clear()
-                                  ..addAll({
-                                    for (
-                                      var y = OfflinePacksNotifier.minYear;
-                                      y <= OfflinePacksNotifier.maxYear;
-                                      y++
-                                    )
-                                      y,
-                                  });
-                              }
-                            });
-                          },
                         ),
                         const SizedBox(height: GmwSpacing.gutterMd),
-                        Text(
-                          'Offline Basemaps',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: GmwSpacing.gutterXs),
-                        CheckboxListTile(
-                          key: const Key('dialog_checkbox_basemap'),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: includeBasemap,
-                          title: Text(
-                            'Satellite Basemap',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          subtitle: Text(
-                            'EOX Sentinel-2 2025 (${maxZoom <= 10 ? 'Low resolution' : 'High resolution'} · ~${basemapEst.estimatedMb} MB)',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.primary,
+                        if (alreadyDownloaded)
+                          Container(
+                            padding: const EdgeInsets.all(GmwSpacing.gutterMd),
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer.withValues(
+                                alpha: 0.45,
+                              ),
+                              borderRadius: BorderRadius.circular(GmwRadii.md),
+                              border: Border.all(color: scheme.outlineVariant),
                             ),
-                          ),
-                          onChanged: (checked) {
-                            setDialogState(
-                              () => includeBasemap = checked == true,
-                            );
-                          },
-                        ),
-                        CheckboxListTile(
-                          key: const Key('dialog_checkbox_vector_basemap'),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: includeVectorBasemap,
-                          title: Text(
-                            'Light & Dark Basemap',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          subtitle: Text(
-                            catalog?.basemapAsset?.isRemote == true
-                                ? 'Protomaps OSM vector (z0–z12 · ~3 MB)'
-                                : 'Not yet in S3 catalog',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: catalog?.basemapAsset?.isRemote == true
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.offline_pin_outlined,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: GmwSpacing.gutterSm),
+                                Expanded(
+                                  child: Text(
+                                    '${selectedCountry.name} is already cached (${existingPack.formattedSizeLabel}). Expand its card to add or remove years and layers without duplicate downloads.',
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          onChanged: catalog?.basemapAsset?.isRemote == true
-                              ? (checked) {
-                                  setDialogState(
-                                    () =>
-                                        includeVectorBasemap = checked == true,
-                                  );
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: GmwSpacing.gutterSm),
-                        Text(
-                          'Additional Offline Layers',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: GmwSpacing.gutterXs),
-                        for (final id in nonExtentOrder)
-                          _DialogLayerCheckboxRow(
-                            layerId: id,
-                            title: mapState.layer(id).title,
-                            catalog: catalog,
-                            selected: selectedOtherLayers.contains(id),
-                            onChanged: (checked) {
+                          )
+                        else ...[
+                          _YearGridSelector(
+                            idPrefix: 'dialog',
+                            committedYears: const <int>{},
+                            selectedYears: selectedYears,
+                            onToggleYear: (year) {
                               setDialogState(() {
-                                if (checked) {
-                                  selectedOtherLayers.add(id);
+                                if (selectedYears.contains(year)) {
+                                  selectedYears.remove(year);
                                 } else {
-                                  selectedOtherLayers.remove(id);
+                                  selectedYears.add(year);
+                                }
+                              });
+                            },
+                            onToggleAll: () {
+                              setDialogState(() {
+                                if (selectedYears.length == 41) {
+                                  selectedYears.clear();
+                                } else {
+                                  selectedYears
+                                    ..clear()
+                                    ..addAll({
+                                      for (
+                                        var y = OfflinePacksNotifier.minYear;
+                                        y <= OfflinePacksNotifier.maxYear;
+                                        y++
+                                      )
+                                        y,
+                                    });
                                 }
                               });
                             },
                           ),
-                        const SizedBox(height: GmwSpacing.gutterSm),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'Resolution',
-                                style: theme.textTheme.labelMedium,
-                                overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: GmwSpacing.gutterMd),
+                          Text(
+                            'Offline Basemaps',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: GmwSpacing.gutterXs),
+                          CheckboxListTile(
+                            key: const Key('dialog_checkbox_basemap'),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: includeBasemap,
+                            title: Text(
+                              'Satellite Basemap',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            subtitle: Text(
+                              'EOX Sentinel-2 2025 (${maxZoom <= 10 ? 'Low resolution' : 'High resolution'} · ~${basemapEst.estimatedMb} MB)',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.primary,
                               ),
                             ),
-                            const SizedBox(width: GmwSpacing.gutterSm),
-                            DropdownButton<int>(
-                              key: const Key('dialog_resolution_dropdown'),
-                              value: maxZoom,
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 10,
-                                  child: Text('Low resolution'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 12,
-                                  child: Text('High resolution'),
-                                ),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setDialogState(() => maxZoom = v);
-                                }
+                            onChanged: (checked) {
+                              setDialogState(
+                                () => includeBasemap = checked == true,
+                              );
+                            },
+                          ),
+                          CheckboxListTile(
+                            key: const Key('dialog_checkbox_vector_basemap'),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: includeVectorBasemap,
+                            title: Text(
+                              'Light & Dark Basemap',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            subtitle: Text(
+                              catalog?.basemapAsset?.isRemote == true
+                                  ? 'Protomaps OSM vector (z0–z12 · ~3 MB)'
+                                  : 'Not yet in S3 catalog',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: catalog?.basemapAsset?.isRemote == true
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            onChanged: catalog?.basemapAsset?.isRemote == true
+                                ? (checked) {
+                                    setDialogState(
+                                      () => includeVectorBasemap =
+                                          checked == true,
+                                    );
+                                  }
+                                : null,
+                          ),
+                          const SizedBox(height: GmwSpacing.gutterSm),
+                          Text(
+                            'Additional Offline Layers',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: GmwSpacing.gutterXs),
+                          for (final id in nonExtentOrder)
+                            _DialogLayerCheckboxRow(
+                              layerId: id,
+                              title: mapState.layer(id).title,
+                              catalog: catalog,
+                              selected: selectedOtherLayers.contains(id),
+                              onChanged: (checked) {
+                                setDialogState(() {
+                                  if (checked) {
+                                    selectedOtherLayers.add(id);
+                                  } else {
+                                    selectedOtherLayers.remove(id);
+                                  }
+                                });
                               },
                             ),
-                          ],
-                        ),
+                          const SizedBox(height: GmwSpacing.gutterSm),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Resolution',
+                                  style: theme.textTheme.labelMedium,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: GmwSpacing.gutterSm),
+                              DropdownButton<int>(
+                                key: const Key('dialog_resolution_dropdown'),
+                                value: maxZoom,
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 10,
+                                    child: Text('Low resolution'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 12,
+                                    child: Text('High resolution'),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setDialogState(() => maxZoom = v);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop('cancel'),
-                  child: const Text('Cancel'),
-                ),
-                if (alreadyDownloaded)
-                  FilledButton(
-                    key: const Key('btn_dialog_manage_existing'),
-                    onPressed: () => Navigator.of(dialogContext).pop('manage'),
-                    child: Text('Manage ${selectedCountry.name}'),
-                  )
-                else
-                  FilledButton(
-                    key: const Key('btn_dialog_confirm_download'),
-                    onPressed:
-                        selectedYears.isEmpty &&
-                            selectedOtherLayers.isEmpty &&
-                            !includeBasemap &&
-                            !includeVectorBasemap
-                        ? null
-                        : () => Navigator.of(dialogContext).pop('download'),
-                    child: const Text('Download'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+                    child: const Text('Cancel'),
                   ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    filterController.dispose();
+                  if (alreadyDownloaded)
+                    FilledButton(
+                      key: const Key('btn_dialog_manage_existing'),
+                      onPressed: () =>
+                          Navigator.of(dialogContext).pop('manage'),
+                      child: Text('Manage ${selectedCountry.name}'),
+                    )
+                  else
+                    FilledButton(
+                      key: const Key('btn_dialog_confirm_download'),
+                      onPressed:
+                          selectedYears.isEmpty &&
+                              selectedOtherLayers.isEmpty &&
+                              !includeBasemap &&
+                              !includeVectorBasemap
+                          ? null
+                          : () => Navigator.of(dialogContext).pop('download'),
+                      child: const Text('Download'),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      filterController.dispose();
+    }
     if (!context.mounted) return;
 
     if (action == 'manage') {
@@ -549,66 +553,71 @@ class OfflineRegionsSheet extends ConsumerWidget {
     if (!context.mounted) return;
     final urlController = TextEditingController(text: currentUrl);
 
-    final action = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        final scheme = theme.colorScheme;
-        return AlertDialog(
-          title: const Text('Portolan SDI v0.3.0 Catalog'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Point to your S3 Portolan STAC catalog.json to stream global vector/raster PMTiles and sync gmw_stats.sqlite.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+    final String? action;
+    final String nextUrl;
+    try {
+      action = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          final scheme = theme.colorScheme;
+          return AlertDialog(
+            title: const Text('Portolan SDI v0.3.0 Catalog'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Point to your S3 Portolan STAC catalog.json to stream global vector/raster PMTiles and sync gmw_stats.sqlite.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(height: GmwSpacing.gutterMd),
-              TextField(
-                key: const Key('input_portolan_url'),
-                controller: urlController,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'STAC catalog.json URL (optional)',
-                  hintText: 'https://your-bucket.s3.amazonaws.com/catalog.json',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: GmwSpacing.gutterMd),
+                TextField(
+                  key: const Key('input_portolan_url'),
+                  controller: urlController,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'STAC catalog.json URL (optional)',
+                    hintText:
+                        'https://your-bucket.s3.amazonaws.com/catalog.json',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: GmwSpacing.gutterSm),
-              Text(
-                linkedSummary,
-                style: GmwTheme.monoMd(
-                  remotePmTilesCount > 0
-                      ? scheme.primary
-                      : scheme.onSurfaceVariant,
+                const SizedBox(height: GmwSpacing.gutterSm),
+                Text(
+                  linkedSummary,
+                  style: GmwTheme.monoMd(
+                    remotePmTilesCount > 0
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
+                const SizedBox(height: GmwSpacing.gutterXs),
+                Text(
+                  'SQLite stats updated: $dbUpdated',
+                  style: GmwTheme.monoMd(scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Close'),
               ),
-              const SizedBox(height: GmwSpacing.gutterXs),
-              Text(
-                'SQLite stats updated: $dbUpdated',
-                style: GmwTheme.monoMd(scheme.onSurfaceVariant),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop('sync'),
+                child: const Text('Save & Sync'),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop('sync'),
-              child: const Text('Save & Sync'),
-            ),
-          ],
-        );
-      },
-    );
-
-    final nextUrl = urlController.text.trim();
-    urlController.dispose();
+          );
+        },
+      );
+      nextUrl = urlController.text.trim();
+    } finally {
+      urlController.dispose();
+    }
 
     if (action != 'sync' || !context.mounted) return;
 

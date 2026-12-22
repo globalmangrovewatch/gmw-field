@@ -45,32 +45,41 @@ final offlineCountriesProvider = FutureProvider<List<AreaOfInterest>>((
 
 final activeAoiStatsProvider = FutureProvider<AoiStatsSnapshot?>((ref) async {
   final db = await ref.watch(statsDatabaseProvider.future);
-  final mapState = ref.watch(mapStateProvider);
-
-  final extentConfig = mapState.layer(GmwLayerId.mangroveExtent);
-  final changeConfig = mapState.layer(GmwLayerId.mangroveChange);
-  final alertsConfig = mapState.layer(GmwLayerId.deforestationAlerts);
-
-  final extentYear = _parseYear(
-    extentConfig.primaryPeriodValue,
-    fallback: 2025,
+  final queryKey = ref.watch(
+    mapStateProvider.select((s) {
+      final extentConfig = s.layer(GmwLayerId.mangroveExtent);
+      final changeConfig = s.layer(GmwLayerId.mangroveChange);
+      final alertsConfig = s.layer(GmwLayerId.deforestationAlerts);
+      return (
+        aoiId: s.activeAoi.id,
+        extentPeriod: extentConfig.primaryPeriodValue,
+        changeStart: changeConfig.primaryPeriodValue,
+        changeEnd: changeConfig.secondaryPeriodValue,
+        alertsStart: alertsConfig.primaryPeriodValue,
+        alertsEnd: alertsConfig.secondaryPeriodValue,
+      );
+    }),
   );
-  final startYear = _parseYear(changeConfig.primaryPeriodValue, fallback: 1985);
-  final endYear = _parseYear(changeConfig.secondaryPeriodValue, fallback: 2025);
+
+  final extentYear = _parseYear(queryKey.extentPeriod, fallback: 2025);
+  final startYear = _parseYear(queryKey.changeStart, fallback: 1985);
+  final endYear = _parseYear(queryKey.changeEnd, fallback: 2025);
 
   return db.getStatsForAoi(
-    aoiId: mapState.activeAoi.id,
+    aoiId: queryKey.aoiId,
     extentYear: extentYear,
     netChangeStartYear: startYear,
     netChangeEndYear: endYear,
-    alertRefMonth: alertsConfig.primaryPeriodValue ?? 'Jan 2026',
-    alertTargetMonth: alertsConfig.secondaryPeriodValue ?? 'Oct 2026',
+    alertRefMonth: queryKey.alertsStart ?? 'Jan 2026',
+    alertTargetMonth: queryKey.alertsEnd ?? 'Oct 2026',
   );
 });
 
+final RegExp _yearPattern = RegExp(r'\d{4}');
+
 int _parseYear(String? label, {required int fallback}) {
   if (label == null) return fallback;
-  final match = RegExp(r'\d{4}').firstMatch(label);
+  final match = _yearPattern.firstMatch(label);
   if (match == null) return fallback;
   return int.tryParse(match.group(0)!) ?? fallback;
 }

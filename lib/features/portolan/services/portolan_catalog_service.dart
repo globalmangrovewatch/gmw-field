@@ -16,6 +16,7 @@ class PortolanCatalogService {
     DocumentsDirectoryProvider? documentsDirectoryProvider,
     this.defaultCatalogUrl,
   }) : _httpClient = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null,
        _assetBundle = assetBundle ?? rootBundle,
        _store = AppTextStore(
          documentsDirectoryProvider: documentsDirectoryProvider,
@@ -32,9 +33,18 @@ class PortolanCatalogService {
   static const String _cacheFileName = 'portolan_catalog_cache.json';
 
   final http.Client _httpClient;
+  final bool _ownsHttpClient;
   final AssetBundle _assetBundle;
   final AppTextStore _store;
   final String? defaultCatalogUrl;
+
+  static final RegExp _nonAlphaNum = RegExp(r'[^a-z0-9]');
+
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+  }
 
   Future<String?> getSavedCatalogUrl() async {
     try {
@@ -103,83 +113,24 @@ class PortolanCatalogService {
       onStatsFound: (stats) => statsAsset ??= stats,
     );
 
-    final links = (rootJson['links'] as List<Object?>? ?? const [])
-        .whereType<Map<String, Object?>>();
+    final childUris = <Uri>[
+      for (final link
+          in (rootJson['links'] as List<Object?>? ?? const [])
+              .whereType<Map<String, Object?>>())
+        if (link['href'] is String &&
+            (link['rel'] == 'child' || link['rel'] == 'item'))
+          catalogUri.resolve(link['href']! as String),
+    ];
 
-    for (final link in links) {
-      final rel = link['rel'] as String?;
-      final href = link['href'] as String?;
-      if (href == null || (rel != 'child' && rel != 'item')) continue;
-
-      final childUri = catalogUri.resolve(href);
-      try {
-        final childJson = await _fetchJson(childUri);
-        final discoveredBasemap = _extractProtomapsBasemap(
-          stacObj: childJson,
-          baseUri: childUri,
-        );
-        if (discoveredBasemap != null) {
-          basemapAsset ??= discoveredBasemap;
-          continue;
-        }
-        final discoveredStyle = await _discoverStyleMetadata(
-          stacObj: childJson,
-          baseUri: childUri,
-        );
-        final discoveredStable = _extractStableMangrovesAsset(
-          stacObj: childJson,
-          baseUri: childUri,
-          discoveredStyle: discoveredStyle,
-        );
-        if (discoveredStable != null) {
-          stableMangrovesAsset ??= discoveredStable;
-          continue;
-        }
-        final childLinks = (childJson['links'] as List<Object?>? ?? const [])
-            .whereType<Map<String, Object?>>()
-            .toList();
-
-        final layerCountBefore = layers.length;
-        _extractAssetsFromStacObject(
-          stacObj: childJson,
-          baseUri: childUri,
-          layersOut: layers,
-          onStatsFound: (stats) => statsAsset ??= stats,
-          discoveredStyle: discoveredStyle,
-          childLinks: childLinks,
-        );
-        final collectionProducedPmTiles = layers.length > layerCountBefore;
-
-        // Only crawl item links if the collection itself didn't already expose
-        // a PMTiles visual asset, and cap at 10 items so we never crawl COG grids.
-        if (!collectionProducedPmTiles) {
-          final itemLinks = [
-            for (final itemLink in childLinks)
-              if (itemLink['rel'] == 'item' && itemLink['href'] is String)
-                itemLink,
-          ];
-          if (itemLinks.isNotEmpty && itemLinks.length <= 10) {
-            for (final itemLink in itemLinks) {
-              final itemUri = childUri.resolve(itemLink['href']! as String);
-              try {
-                final itemJson = await _fetchJson(itemUri);
-                _extractAssetsFromStacObject(
-                  stacObj: itemJson,
-                  baseUri: itemUri,
-                  fallbackCollectionId: childJson['id'] as String?,
-                  layersOut: layers,
-                  onStatsFound: (stats) => statsAsset ??= stats,
-                  discoveredStyle: discoveredStyle,
-                );
-              } catch (_) {
-                // Skip unreachable individual items gracefully.
-              }
-            }
-          }
-        }
-      } catch (_) {
-        // Skip unreachable child collections gracefully.
-      }
+    final childResults = await Future.wait(
+      childUris.map(_crawlChildCollection),
+    );
+    for (final result in childResults) {
+      if (result == null) continue;
+      basemapAsset ??= result.basemapAsset;
+      stableMangrovesAsset ??= result.stableMangrovesAsset;
+      statsAsset ??= result.statsAsset;
+      layers.addAll(result.layers);
     }
 
     return PortolanCatalog(
@@ -192,6 +143,84 @@ class PortolanCatalogService {
       basemapAsset: basemapAsset,
       stableMangrovesAsset: stableMangrovesAsset,
     );
+  }
+
+  Future<_ChildCrawlResult?> _crawlChildCollection(Uri childUri) async {
+    try {
+      final childJson = await _fetchJson(childUri);
+      final discoveredBasemap = _extractProtomapsBasemap(
+        stacObj: childJson,
+        baseUri: childUri,
+      );
+      if (discoveredBasemap != null) {
+        return _ChildCrawlResult(basemapAsset: discoveredBasemap);
+      }
+      final discoveredStyle = await _discoverStyleMetadata(
+        stacObj: childJson,
+        baseUri: childUri,
+      );
+      final discoveredStable = _extractStableMangrovesAsset(
+        stacObj: childJson,
+        baseUri: childUri,
+        discoveredStyle: discoveredStyle,
+      );
+      if (discoveredStable != null) {
+        return _ChildCrawlResult(stableMangrovesAsset: discoveredStable);
+      }
+
+      final childLayers = <GmwLayerId, PortolanLayerAsset>{};
+      PortolanStatsAsset? childStats;
+      final childLinks = (childJson['links'] as List<Object?>? ?? const [])
+          .whereType<Map<String, Object?>>()
+          .toList();
+
+      _extractAssetsFromStacObject(
+        stacObj: childJson,
+        baseUri: childUri,
+        layersOut: childLayers,
+        onStatsFound: (stats) => childStats ??= stats,
+        discoveredStyle: discoveredStyle,
+        childLinks: childLinks,
+      );
+      final collectionProducedPmTiles = childLayers.isNotEmpty;
+
+      // Only crawl item links if the collection itself didn't already expose
+      // a PMTiles visual asset, and cap at 10 items so we never crawl COG grids.
+      if (!collectionProducedPmTiles) {
+        final itemUris = <Uri>[
+          for (final itemLink in childLinks)
+            if (itemLink['rel'] == 'item' && itemLink['href'] is String)
+              childUri.resolve(itemLink['href']! as String),
+        ];
+        if (itemUris.isNotEmpty && itemUris.length <= 10) {
+          final itemJsons = await Future.wait(
+            itemUris.map((itemUri) async {
+              try {
+                return (uri: itemUri, json: await _fetchJson(itemUri));
+              } catch (_) {
+                return null;
+              }
+            }),
+          );
+          for (final fetched in itemJsons) {
+            if (fetched == null) continue;
+            _extractAssetsFromStacObject(
+              stacObj: fetched.json,
+              baseUri: fetched.uri,
+              fallbackCollectionId: childJson['id'] as String?,
+              layersOut: childLayers,
+              onStatsFound: (stats) => childStats ??= stats,
+              discoveredStyle: discoveredStyle,
+            );
+          }
+        }
+      }
+
+      return _ChildCrawlResult(layers: childLayers, statsAsset: childStats);
+    } catch (_) {
+      // Skip unreachable child collections gracefully.
+      return null;
+    }
   }
 
   PortolanBasemapAsset? _extractProtomapsBasemap({
@@ -636,7 +665,7 @@ class PortolanCatalogService {
   }
 
   String _normalizeKey(String input) =>
-      input.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      input.toLowerCase().replaceAll(_nonAlphaNum, '');
 
   static const Map<String, GmwLayerId> _layerAliases = {
     'mangroveextent': GmwLayerId.mangroveExtent,
@@ -711,4 +740,18 @@ class PortolanCatalogService {
       return null;
     }
   }
+}
+
+class _ChildCrawlResult {
+  const _ChildCrawlResult({
+    this.layers = const {},
+    this.statsAsset,
+    this.basemapAsset,
+    this.stableMangrovesAsset,
+  });
+
+  final Map<GmwLayerId, PortolanLayerAsset> layers;
+  final PortolanStatsAsset? statsAsset;
+  final PortolanBasemapAsset? basemapAsset;
+  final PortolanStableMangrovesAsset? stableMangrovesAsset;
 }

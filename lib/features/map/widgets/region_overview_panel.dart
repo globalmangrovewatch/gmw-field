@@ -79,88 +79,38 @@ const double _twoColumnGap = 16 + GmwSpacing.gutterXs * 2;
 
 /// Region statistics panel backed by `gmw_stats.sqlite` (year/period-reactive)
 /// and dynamically filtered & ordered by the active Layers state.
-class RegionOverviewPanel extends ConsumerStatefulWidget {
+class RegionOverviewPanel extends ConsumerWidget {
   const RegionOverviewPanel({super.key});
 
   @override
-  ConsumerState<RegionOverviewPanel> createState() =>
-      _RegionOverviewPanelState();
-}
-
-class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
-  bool _copiedCoords = false;
-  Timer? _copiedResetTimer;
-
-  @override
-  void dispose() {
-    _copiedResetTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _copyCoordinates(String coords) async {
-    await Clipboard.setData(ClipboardData(text: coords));
-    if (!mounted) return;
-    setState(() => _copiedCoords = true);
-    _copiedResetTimer?.cancel();
-    _copiedResetTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) {
-        setState(() => _copiedCoords = false);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final mapState = ref.watch(mapStateProvider);
-    final aoi = mapState.activeAoi;
-    final liveCenter = ref.watch(mapCenterProvider);
-    final coordsLabel = liveCenter != null
-        ? formatCoordinatesLabel(lat: liveCenter.lat, lon: liveCenter.lon)
-        : aoi.coordinatesLabel;
+    final aoi = ref.watch(mapStateProvider.select((s) => s.activeAoi));
+    final layerOrder = ref.watch(mapStateProvider.select((s) => s.layerOrder));
+    final layers = ref.watch(mapStateProvider.select((s) => s.layers));
     final statsSnapshot = ref.watch(activeAoiStatsProvider).asData?.value;
 
     final showMonthlyMosaics =
         !kIsWeb || const BasemapConfig.fromEnvironment().hasPlanetTfoApiKey;
     final displayedLayers = <MapLayerConfig>[
       if (statsSnapshot != null) ...[
-        mapState.layer(GmwLayerId.mangroveExtent),
-        mapState.layer(GmwLayerId.mangroveChange),
+        layers[GmwLayerId.mangroveExtent]!,
+        layers[GmwLayerId.mangroveChange]!,
       ],
-      for (final id in mapState.layerOrder)
-        if (mapState.layer(id).enabled &&
+      for (final id in layerOrder)
+        if (layers[id]!.enabled &&
             (showMonthlyMosaics || id != GmwLayerId.monthlyMosaics) &&
             (statsSnapshot == null ||
                 (id != GmwLayerId.mangroveExtent &&
                     id != GmwLayerId.mangroveChange)))
-          mapState.layer(id),
+          layers[id]!,
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Text(
-              coordsLabel,
-              key: const Key('stats_center_coords'),
-              style: GmwTheme.monoMd(scheme.onSurfaceVariant),
-            ),
-            const SizedBox(width: GmwSpacing.gutterXs),
-            IconButton(
-              key: const Key('btn_copy_coords'),
-              tooltip: 'Copy center coordinates (lat, long)',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => unawaited(_copyCoordinates(coordsLabel)),
-              icon: Icon(
-                _copiedCoords ? Icons.check : Icons.content_copy,
-                size: 18,
-                color: _copiedCoords ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+        const _LiveCenterCoordsHeader(),
         const SizedBox(height: GmwSpacing.gutterSm),
         Divider(height: 1, color: scheme.outlineVariant),
         const SizedBox(height: GmwSpacing.gutterMd),
@@ -189,6 +139,74 @@ class _RegionOverviewPanelState extends ConsumerState<RegionOverviewPanel> {
             if (i < displayedLayers.length - 1)
               const SizedBox(height: GmwSpacing.gutterMd),
           ],
+      ],
+    );
+  }
+}
+
+/// Isolated live center coordinates header so 60 fps map panning only rebuilds
+/// this single row rather than the entire [RegionOverviewPanel].
+class _LiveCenterCoordsHeader extends ConsumerStatefulWidget {
+  const _LiveCenterCoordsHeader();
+
+  @override
+  ConsumerState<_LiveCenterCoordsHeader> createState() =>
+      _LiveCenterCoordsHeaderState();
+}
+
+class _LiveCenterCoordsHeaderState
+    extends ConsumerState<_LiveCenterCoordsHeader> {
+  bool _copiedCoords = false;
+  Timer? _copiedResetTimer;
+
+  @override
+  void dispose() {
+    _copiedResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copyCoordinates(String coords) async {
+    await Clipboard.setData(ClipboardData(text: coords));
+    if (!mounted) return;
+    setState(() => _copiedCoords = true);
+    _copiedResetTimer?.cancel();
+    _copiedResetTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() => _copiedCoords = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fallbackCoords = ref.watch(
+      mapStateProvider.select((s) => s.activeAoi.coordinatesLabel),
+    );
+    final liveCenter = ref.watch(mapCenterProvider);
+    final coordsLabel = liveCenter != null
+        ? formatCoordinatesLabel(lat: liveCenter.lat, lon: liveCenter.lon)
+        : fallbackCoords;
+
+    return Row(
+      children: [
+        Text(
+          coordsLabel,
+          key: const Key('stats_center_coords'),
+          style: GmwTheme.monoMd(scheme.onSurfaceVariant),
+        ),
+        const SizedBox(width: GmwSpacing.gutterXs),
+        IconButton(
+          key: const Key('btn_copy_coords'),
+          tooltip: 'Copy center coordinates (lat, long)',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => unawaited(_copyCoordinates(coordsLabel)),
+          icon: Icon(
+            _copiedCoords ? Icons.check : Icons.content_copy,
+            size: 18,
+            color: _copiedCoords ? scheme.primary : scheme.onSurfaceVariant,
+          ),
+        ),
       ],
     );
   }
@@ -641,16 +659,18 @@ class _AlertsTimeSeriesChart extends StatelessWidget {
         borderRadius: BorderRadius.circular(GmwRadii.md),
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: CustomPaint(
-        painter: _AlertsTimeSeriesPainter(
-          series: series,
-          gridColor: scheme.outlineVariant.withValues(alpha: 0.6),
-          axisLabelStyle:
-              theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontSize: 10,
-              ) ??
-              TextStyle(color: scheme.onSurfaceVariant, fontSize: 10),
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _AlertsTimeSeriesPainter(
+            series: series,
+            gridColor: scheme.outlineVariant.withValues(alpha: 0.6),
+            axisLabelStyle:
+                theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 10,
+                ) ??
+                TextStyle(color: scheme.onSurfaceVariant, fontSize: 10),
+          ),
         ),
       ),
     );
@@ -793,6 +813,12 @@ class _AlertsTimeSeriesPainter extends CustomPainter {
       final color = _colorForAge(series.first.monthsSinceSnapshot);
       canvas.drawCircle(points.first, 4.0, Paint()..color = color);
     } else {
+      final areaPaint = Paint()..style = PaintingStyle.fill;
+      final linePaint = Paint()
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
       for (var i = 0; i < points.length - 1; i++) {
         final p1 = points[i];
         final p2 = points[i + 1];
@@ -804,19 +830,10 @@ class _AlertsTimeSeriesPainter extends CustomPainter {
           ..lineTo(p2.dx, p2.dy)
           ..lineTo(p2.dx, chartBottom)
           ..close();
-        canvas.drawPath(
-          areaPath,
-          Paint()
-            ..color = segColor.withValues(alpha: 0.14)
-            ..style = PaintingStyle.fill,
-        );
+        areaPaint.color = segColor.withValues(alpha: 0.14);
+        canvas.drawPath(areaPath, areaPaint);
 
-        final linePaint = Paint()
-          ..color = segColor
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..style = PaintingStyle.stroke;
+        linePaint.color = segColor;
         canvas.drawLine(p1, p2, linePaint);
       }
     }
@@ -1441,15 +1458,17 @@ class _NetChangeTimeSeriesChart extends StatelessWidget {
           SizedBox(
             height: 168,
             width: double.infinity,
-            child: CustomPaint(
-              painter: _NetChangeTimeSeriesPainter(
-                series: series,
-                gridColor: scheme.outlineVariant.withValues(alpha: 0.7),
-                zeroGridColor: scheme.outlineVariant,
-                labelStyle:
-                    axisLabelStyle ??
-                    TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
-                netLineColor: _netLineColor,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _NetChangeTimeSeriesPainter(
+                  series: series,
+                  gridColor: scheme.outlineVariant.withValues(alpha: 0.7),
+                  zeroGridColor: scheme.outlineVariant,
+                  labelStyle:
+                      axisLabelStyle ??
+                      TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
+                  netLineColor: _netLineColor,
+                ),
               ),
             ),
           ),

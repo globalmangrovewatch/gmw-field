@@ -225,6 +225,24 @@ int zxyToTileId(int z, int x, int y) {
 /// Slippy-map tile coordinate `(z, x, y)`.
 typedef TileCoord = ({int z, int x, int y});
 
+/// Counts unique `(z, x, y)` tiles overlapping [bbox] for zooms
+/// [minZoom]..[maxZoom] in O(zoomLevels) time with zero list allocations.
+int countTilesInBbox(GeoBbox bbox, int minZoom, int maxZoom) {
+  if (minZoom > maxZoom) return 0;
+  final clampedSouth = bbox.south.clamp(-85.05112878, 85.05112878);
+  final clampedNorth = bbox.north.clamp(-85.05112878, 85.05112878);
+  var total = 0;
+  for (var z = minZoom; z <= maxZoom; z++) {
+    final n = 1 << z;
+    final minX = _lonToTileX(bbox.west, n);
+    final maxX = _lonToTileX(bbox.east, n);
+    final minY = _latToTileY(clampedNorth, n);
+    final maxY = _latToTileY(clampedSouth, n);
+    total += (maxX - minX + 1) * (maxY - minY + 1);
+  }
+  return total;
+}
+
 /// Enumerates unique `(z, x, y)` tile coordinates overlapping [bbox] for zooms [minZoom]..[maxZoom].
 List<TileCoord> bboxToTileCoords(GeoBbox bbox, int minZoom, int maxZoom) {
   final coords = <TileCoord>[];
@@ -381,11 +399,12 @@ Uint8List encodePmTilesDirectory(List<PmTilesEntry> entries, int compression) {
   return compressPmTilesSection(builder.toBytes(), compression);
 }
 
-/// Writes a valid, clustered PMTiles v3 archive from sorted `(tileId -> bytes)` tiles.
+/// Writes a valid, clustered PMTiles v3 archive from sorted `(tileId -> bytes)` tiles,
+/// deduplicating identical payloads and run-length encoding consecutive Hilbert runs.
 class PmTilesWriter {
   const PmTilesWriter();
 
-  Uint8List buildArchive({
+  _PreparedPmTilesArchive _prepareArchive({
     required Map<int, Uint8List> tilesById,
     required int tileType,
     required int tileCompression,
@@ -396,22 +415,61 @@ class PmTilesWriter {
     int internalCompression = PmTilesCompression.gzip,
   }) {
     final sortedIds = tilesById.keys.toList()..sort();
-    final tileDataBuilder = BytesBuilder(copy: false);
+    final uniqueChunks = <Uint8List>[];
+    final dedupIndex = <int, List<({int offset, Uint8List bytes})>>{};
     final entries = <PmTilesEntry>[];
 
     var currentOffset = 0;
     for (final tileId in sortedIds) {
       final payload = tilesById[tileId]!;
+      final hash = _fingerprintBytes(payload);
+      int? existingOffset;
+      final bucket = dedupIndex[hash];
+      if (bucket != null) {
+        for (final candidate in bucket) {
+          if (_bytesEqual(candidate.bytes, payload)) {
+            existingOffset = candidate.offset;
+            break;
+          }
+        }
+      }
+
+      final int tileOffset;
+      if (existingOffset != null) {
+        tileOffset = existingOffset;
+      } else {
+        tileOffset = currentOffset;
+        uniqueChunks.add(payload);
+        (dedupIndex[hash] ??= <({int offset, Uint8List bytes})>[]).add((
+          offset: tileOffset,
+          bytes: payload,
+        ));
+        currentOffset += payload.length;
+      }
+
+      if (entries.isNotEmpty) {
+        final prev = entries.last;
+        if (prev.tileId + prev.runLength == tileId &&
+            prev.offset == tileOffset &&
+            prev.length == payload.length) {
+          entries[entries.length - 1] = PmTilesEntry(
+            tileId: prev.tileId,
+            offset: prev.offset,
+            length: prev.length,
+            runLength: prev.runLength + 1,
+          );
+          continue;
+        }
+      }
+
       entries.add(
         PmTilesEntry(
           tileId: tileId,
-          offset: currentOffset,
+          offset: tileOffset,
           length: payload.length,
           runLength: 1,
         ),
       );
-      tileDataBuilder.add(payload);
-      currentOffset += payload.length;
     }
 
     final rootDirBytes = encodePmTilesDirectory(entries, internalCompression);
@@ -419,7 +477,6 @@ class PmTilesWriter {
       Uint8List.fromList(utf8.encode(jsonEncode(metadata))),
       internalCompression,
     );
-    final tileDataBytes = tileDataBuilder.toBytes();
 
     const rootDirOffset = PmTilesHeader.headerSize;
     final metadataOffset = rootDirOffset + rootDirBytes.length;
@@ -434,10 +491,10 @@ class PmTilesWriter {
       leafDirsOffset: leafDirsOffset,
       leafDirsLength: 0,
       tileDataOffset: tileDataOffset,
-      tileDataLength: tileDataBytes.length,
-      numAddressedTiles: entries.length,
+      tileDataLength: currentOffset,
+      numAddressedTiles: sortedIds.length,
       numTileEntries: entries.length,
-      numTileContents: entries.length,
+      numTileContents: uniqueChunks.length,
       clustered: true,
       internalCompression: internalCompression,
       tileCompression: tileCompression,
@@ -453,11 +510,141 @@ class PmTilesWriter {
       centerLat: bounds.centerLat,
     );
 
+    final headerBytes = header.encode();
+    final totalLength =
+        headerBytes.length +
+        rootDirBytes.length +
+        metadataBytes.length +
+        currentOffset;
+
+    return _PreparedPmTilesArchive(
+      headerBytes: headerBytes,
+      rootDirBytes: rootDirBytes,
+      metadataBytes: metadataBytes,
+      uniqueChunks: uniqueChunks,
+      totalLength: totalLength,
+    );
+  }
+
+  Uint8List buildArchive({
+    required Map<int, Uint8List> tilesById,
+    required int tileType,
+    required int tileCompression,
+    required int minZoom,
+    required int maxZoom,
+    required GeoBbox bounds,
+    Map<String, Object?> metadata = const {},
+    int internalCompression = PmTilesCompression.gzip,
+  }) {
+    final prepared = _prepareArchive(
+      tilesById: tilesById,
+      tileType: tileType,
+      tileCompression: tileCompression,
+      minZoom: minZoom,
+      maxZoom: maxZoom,
+      bounds: bounds,
+      metadata: metadata,
+      internalCompression: internalCompression,
+    );
     final archive = BytesBuilder(copy: false)
-      ..add(header.encode())
-      ..add(rootDirBytes)
-      ..add(metadataBytes)
-      ..add(tileDataBytes);
+      ..add(prepared.headerBytes)
+      ..add(prepared.rootDirBytes)
+      ..add(prepared.metadataBytes);
+    for (final chunk in prepared.uniqueChunks) {
+      archive.add(chunk);
+    }
     return archive.toBytes();
   }
+
+  /// Streams a PMTiles v3 archive directly to [outputFile] (atomic `.tmp` +
+  /// rename) without allocating contiguous full-archive byte copies in RAM.
+  Future<int> writeArchiveToFile({
+    required File outputFile,
+    required Map<int, Uint8List> tilesById,
+    required int tileType,
+    required int tileCompression,
+    required int minZoom,
+    required int maxZoom,
+    required GeoBbox bounds,
+    Map<String, Object?> metadata = const {},
+    int internalCompression = PmTilesCompression.gzip,
+  }) async {
+    final prepared = _prepareArchive(
+      tilesById: tilesById,
+      tileType: tileType,
+      tileCompression: tileCompression,
+      minZoom: minZoom,
+      maxZoom: maxZoom,
+      bounds: bounds,
+      metadata: metadata,
+      internalCompression: internalCompression,
+    );
+
+    if (!await outputFile.parent.exists()) {
+      await outputFile.parent.create(recursive: true);
+    }
+    final tmpFile = File('${outputFile.path}.tmp');
+    final sink = tmpFile.openWrite();
+    try {
+      sink
+        ..add(prepared.headerBytes)
+        ..add(prepared.rootDirBytes)
+        ..add(prepared.metadataBytes);
+      for (final chunk in prepared.uniqueChunks) {
+        sink.add(chunk);
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+
+    try {
+      await tmpFile.rename(outputFile.path);
+    } catch (_) {
+      await tmpFile.copy(outputFile.path);
+      if (await tmpFile.exists()) {
+        await tmpFile.delete();
+      }
+    }
+    return prepared.totalLength;
+  }
+
+  static int _fingerprintBytes(Uint8List bytes) {
+    // Fast FNV-1a-style 32-bit hash combining length + sampled/full bytes.
+    var h = 0x811c9dc5 ^ bytes.length;
+    final len = bytes.length;
+    final step = len > 256 ? (len >> 6) : 1;
+    for (var i = 0; i < len; i += step) {
+      h = ((h ^ bytes[i]) * 0x01000193) & 0x7fffffff;
+    }
+    if (len > 0) {
+      h = ((h ^ bytes[len - 1]) * 0x01000193) & 0x7fffffff;
+    }
+    return h;
+  }
+
+  static bool _bytesEqual(Uint8List a, Uint8List b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+class _PreparedPmTilesArchive {
+  const _PreparedPmTilesArchive({
+    required this.headerBytes,
+    required this.rootDirBytes,
+    required this.metadataBytes,
+    required this.uniqueChunks,
+    required this.totalLength,
+  });
+
+  final Uint8List headerBytes;
+  final Uint8List rootDirBytes;
+  final Uint8List metadataBytes;
+  final List<Uint8List> uniqueChunks;
+  final int totalLength;
 }

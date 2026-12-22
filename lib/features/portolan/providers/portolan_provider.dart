@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/services/portolan_catalog_service.dart';
 
-final portolanCatalogServiceProvider = Provider<PortolanCatalogService>(
-  (ref) => PortolanCatalogService(
+final portolanCatalogServiceProvider = Provider<PortolanCatalogService>((ref) {
+  final service = PortolanCatalogService(
     defaultCatalogUrl: PortolanCatalogService.defaultProductionCatalogUrl,
-  ),
-);
+  );
+  ref.onDispose(service.close);
+  return service;
+});
 
 class PortolanCatalogNotifier extends AsyncNotifier<PortolanCatalog> {
   @override

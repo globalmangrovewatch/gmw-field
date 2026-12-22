@@ -47,23 +47,30 @@ class OfflineTileService {
       await offlineDir.create(recursive: true);
     }
 
-    final pmtilesUri = await _preparePmTilesIfAvailable(offlineDir);
-
-    final basemapFile = await _copyAssetToDirectory(basemapAsset, offlineDir);
-    final extentFile = await _copyAssetToDirectory(extentAsset, offlineDir);
-    final changeFile = await _copyAssetToDirectory(changeAsset, offlineDir);
-    final alertsFile = await _copyAssetToDirectory(alertsAsset, offlineDir);
-
-    final results = await Future.wait<String>([
-      basemapFile.readAsString(),
-      extentFile.readAsString(),
-      changeFile.readAsString(),
-      alertsFile.readAsString(),
+    final pmtilesFuture = _preparePmTilesIfAvailable(offlineDir);
+    final copyFutures = Future.wait<File>([
+      _copyAssetToDirectory(basemapAsset, offlineDir),
+      _copyAssetToDirectory(extentAsset, offlineDir),
+      _copyAssetToDirectory(changeAsset, offlineDir),
+      _copyAssetToDirectory(alertsAsset, offlineDir),
+    ]);
+    final stylesFuture = Future.wait<String?>([
+      _tryLoadStringAsset(protomapsWhiteStyleAsset),
+      _tryLoadStringAsset(protomapsBlackStyleAsset),
     ]);
 
+    final pmtilesUri = await pmtilesFuture;
+    final copiedFiles = await copyFutures;
+    final results = await Future.wait<String>([
+      copiedFiles[0].readAsString(),
+      copiedFiles[1].readAsString(),
+      copiedFiles[2].readAsString(),
+      copiedFiles[3].readAsString(),
+    ]);
     final totalBytes = await _computeDirectoryBytes(offlineDir);
-    final whiteStyleJson = await _tryLoadStringAsset(protomapsWhiteStyleAsset);
-    final blackStyleJson = await _tryLoadStringAsset(protomapsBlackStyleAsset);
+    final styles = await stylesFuture;
+    final whiteStyleJson = styles[0];
+    final blackStyleJson = styles[1];
 
     return LocalDataCatalog(
       storageDirectoryPath: offlineDir.path,
@@ -148,7 +155,7 @@ class OfflineTileService {
 
   Future<int> _computeDirectoryBytes(Directory dir) async {
     var total = 0;
-    await for (final entity in dir.list(recursive: true)) {
+    await for (final entity in dir.list(recursive: false)) {
       if (entity is File) {
         total += await entity.length();
       }

@@ -18,6 +18,7 @@ class BasemapTileDownloader {
     PmTilesWriter? writer,
     String Function(int z, int x, int y)? tileUrlBuilder,
   }) : _httpClient = httpClient ?? http.Client(),
+       _ownsHttpClient = httpClient == null,
        _writer = writer ?? const PmTilesWriter(),
        _tileUrlBuilder = tileUrlBuilder ?? defaultEoxSatelliteTileUrl;
 
@@ -30,8 +31,15 @@ class BasemapTileDownloader {
       BasemapConfig.eox2025TileUrlForCoord(z, x, y);
 
   final http.Client _httpClient;
+  final bool _ownsHttpClient;
   final PmTilesWriter _writer;
   final String Function(int z, int x, int y) _tileUrlBuilder;
+
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+  }
 
   /// Estimates the effective max zoom, tile count, and approximate download size
   /// for [bbox], stepping down from [maxZoom] if needed to stay within [maxTileBudget].
@@ -42,10 +50,10 @@ class BasemapTileDownloader {
     int maxZoom = defaultMaxZoom,
   }) {
     var effectiveMaxZ = maxZoom;
-    var count = bboxToTileCoords(bbox, minZoom, effectiveMaxZ).length;
+    var count = countTilesInBbox(bbox, minZoom, effectiveMaxZ);
     while (count > maxTileBudget && effectiveMaxZ > minZoom) {
       effectiveMaxZ--;
-      count = bboxToTileCoords(bbox, minZoom, effectiveMaxZ).length;
+      count = countTilesInBbox(bbox, minZoom, effectiveMaxZ);
     }
     final estimatedMb = ((count * estimatedBytesPerTile) / (1024 * 1024))
         .ceil()
@@ -141,7 +149,8 @@ class BasemapTileDownloader {
       );
     }
 
-    final archive = _writer.buildArchive(
+    final bytesWritten = await _writer.writeArchiveToFile(
+      outputFile: outputFile,
       tilesById: tilesById,
       tileType: PmTilesTileType.jpeg,
       tileCompression: PmTilesCompression.none,
@@ -156,24 +165,10 @@ class BasemapTileDownloader {
       },
     );
 
-    if (!await outputFile.parent.exists()) {
-      await outputFile.parent.create(recursive: true);
-    }
-    final tmpFile = File('${outputFile.path}.tmp');
-    await tmpFile.writeAsBytes(archive, flush: true);
-    try {
-      await tmpFile.rename(outputFile.path);
-    } catch (_) {
-      await outputFile.writeAsBytes(archive, flush: true);
-      if (await tmpFile.exists()) {
-        await tmpFile.delete();
-      }
-    }
-
     return PmTilesExtractionResult(
       outputPath: outputFile.path,
       tilesExtracted: tilesById.length,
-      bytesWritten: archive.length,
+      bytesWritten: bytesWritten,
       tileType: PmTilesTileType.jpeg,
       minZoom: minZoom,
       maxZoom: effectiveMaxZ,

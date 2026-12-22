@@ -62,6 +62,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   String? _loadedAlertsEnd;
   String? _loadedMosaicsPeriod;
   String? _loadedSentinel2Period;
+  double? _loadedUserLon;
+  double? _loadedUserLat;
   int _loadedPlanetMosaicsCount = 0;
   String? _loadedCatalogUrl;
   ConnectivityStatus _loadedConnectivity = ConnectivityService.initialStatus;
@@ -107,6 +109,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     _loadedSentinel2Period = initialState
         .layer(GmwLayerId.sentinel2Cloudless)
         .primaryPeriodValue;
+    _loadedUserLon = initialState.userLon;
+    _loadedUserLat = initialState.userLat;
     _loadedPlanetMosaicsCount = planetMosaics.length;
     _loadedCatalogUrl = portolan?.catalogUrl;
     _loadedOfflineSources = offlineSources;
@@ -173,21 +177,26 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     final sentinel2Period = mapState
         .layer(GmwLayerId.sentinel2Cloudless)
         .primaryPeriodValue;
+    final styleNotLoadedYet = _styleController == null;
+    final filterOrUserChanged =
+        changeStart != _loadedChangeStart ||
+        changeEnd != _loadedChangeEnd ||
+        alertsStart != _loadedAlertsStart ||
+        alertsEnd != _loadedAlertsEnd ||
+        mapState.userLon != _loadedUserLon ||
+        mapState.userLat != _loadedUserLat;
     final needsStyleReload =
         forceReload ||
         mapState.basemap != _loadedBasemap ||
         !_listEquals(mapState.layerOrder, _loadedOrder) ||
         extentPeriod != _loadedExtentPeriod ||
-        changeStart != _loadedChangeStart ||
-        changeEnd != _loadedChangeEnd ||
-        alertsStart != _loadedAlertsStart ||
-        alertsEnd != _loadedAlertsEnd ||
         mosaicsPeriod != _loadedMosaicsPeriod ||
         sentinel2Period != _loadedSentinel2Period ||
         planetMosaics.length != _loadedPlanetMosaicsCount ||
         portolan?.catalogUrl != _loadedCatalogUrl ||
         connectivity != _loadedConnectivity ||
-        offlineSources != _loadedOfflineSources;
+        offlineSources != _loadedOfflineSources ||
+        (styleNotLoadedYet && filterOrUserChanged);
 
     if (needsStyleReload) {
       setState(() {
@@ -200,6 +209,8 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _loadedAlertsEnd = alertsEnd;
         _loadedMosaicsPeriod = mosaicsPeriod;
         _loadedSentinel2Period = sentinel2Period;
+        _loadedUserLon = mapState.userLon;
+        _loadedUserLat = mapState.userLat;
         _loadedPlanetMosaicsCount = planetMosaics.length;
         _loadedCatalogUrl = portolan?.catalogUrl;
         _loadedConnectivity = connectivity;
@@ -215,6 +226,30 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         );
       });
     } else {
+      _loadedChangeStart = changeStart;
+      _loadedChangeEnd = changeEnd;
+      _loadedAlertsStart = alertsStart;
+      _loadedAlertsEnd = alertsEnd;
+      if (mapState.userLon != _loadedUserLon ||
+          mapState.userLat != _loadedUserLat) {
+        _loadedUserLon = mapState.userLon;
+        _loadedUserLat = mapState.userLat;
+        final style = _styleController;
+        if (style != null &&
+            style.sources[MapStyleBuilder.userLocationSourceId] != null) {
+          unawaited(
+            style.sources.updateGeoJsonData(
+              MapStyleBuilder.userLocationSourceId,
+              GeoJsonData.json(
+                MapStyleBuilder.buildUserLocationFeatureCollection(
+                  lon: mapState.userLon,
+                  lat: mapState.userLat,
+                ),
+              ),
+            ),
+          );
+        }
+      }
       _applyLayerProperties(mapState);
     }
   }
@@ -298,15 +333,17 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
             ConnectivityService.initialStatus,
-        forceReload:
-            next.userLon != previous.userLon ||
-            next.userLat != previous.userLat,
+        forceReload: false,
       );
     });
 
-    ref.listen<AsyncValue<PortolanCatalog>>(portolanCatalogProvider, (_, next) {
+    ref.listen<AsyncValue<PortolanCatalog>>(portolanCatalogProvider, (
+      previous,
+      next,
+    ) {
       final catalog = next.asData?.value;
       if (catalog == null) return;
+      final catalogChanged = !identical(previous?.asData?.value, catalog);
       _syncCatalogTemporalBounds(catalog);
       _rebuildStyleIfNeeded(
         mapState: ref.read(mapStateProvider),
@@ -320,7 +357,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         connectivity:
             ref.read(connectivityStatusProvider).asData?.value ??
             ConnectivityService.initialStatus,
-        forceReload: true,
+        forceReload: catalogChanged,
       );
     });
 
@@ -475,6 +512,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     if (style == null) return;
     final ChangeAnimationState anim =
         animation ?? ref.read(changeAnimationProvider);
+    final portolan = ref.read(portolanCatalogProvider).asData?.value;
 
     style.batch(() {
       final extent = state.layer(GmwLayerId.mangroveExtent);
@@ -514,6 +552,25 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         config: anim.isActive ? change.copyWith(enabled: false) : change,
         fillMultiplier: 1.0,
       );
+      if (style.layers[MapStyleBuilder.changeFillLayerId]
+          case final FillStyleLayer changeLayer
+          when changeLayer.sourceLayerId != null) {
+        final startYear = int.tryParse(change.primaryPeriodValue ?? '') ?? 1985;
+        final endYear = int.tryParse(change.secondaryPeriodValue ?? '') ?? 2025;
+        changeLayer
+          ..filter = Expression<bool>.raw(
+            MapStyleBuilder.buildStaticChangeFilter(
+              startYear: startYear,
+              endYear: endYear,
+            ),
+          )
+          ..color = Expression<Color>.raw(
+            MapStyleBuilder.buildStaticChangeColorExpression(
+              startYear: startYear,
+              endYear: endYear,
+            ),
+          );
+      }
 
       if (style.layers[MapStyleBuilder.animStableFillLayerId]
           case final FillStyleLayer stableLayer) {
@@ -547,6 +604,16 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           ..visible = alerts.enabled && !anim.isActive
           ..opacity = Expression.literal(alerts.opacity)
           ..strokeOpacity = Expression.literal(alerts.opacity);
+        if (alertsLayer.sourceLayerId != null) {
+          final alertsFilter = MapStyleBuilder.buildAlertsDateFilter(
+            portolanCatalog: portolan,
+            startLabel: alerts.primaryPeriodValue,
+            endLabel: alerts.secondaryPeriodValue,
+          );
+          alertsLayer.filter = alertsFilter == null
+              ? null
+              : Expression<bool>.raw(alertsFilter);
+        }
       }
 
       final mosaics = state.layer(GmwLayerId.monthlyMosaics);

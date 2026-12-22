@@ -60,6 +60,144 @@ class MapStyleBuilder {
   static const String animStableFillLayerId = 'gmw-anim-stable-fill';
   static const String animChangeFillLayerId = 'gmw-anim-change-fill';
 
+  /// Small LRU-like cache (max 2 entries: Protomaps white + black) so the
+  /// 237 KB Protomaps style JSONs are decoded at most once per asset string.
+  static final Map<String, _ParsedProtomapsStyle> _protomapsStyleCache = {};
+
+  /// Builds the static Mangrove Net Change filter comparing [startYear] and
+  /// [endYear] bits inside the 41-year bitmask attribute `m`.
+  static List<Object?> buildStaticChangeFilter({
+    required int startYear,
+    required int endYear,
+  }) {
+    final s = startYear.clamp(1985, 2024);
+    final e = endYear.clamp(s + 1, 2025);
+    final startIdx = s - 1985;
+    final endIdx = e - 1985;
+    return [
+      '!=',
+      [
+        'slice',
+        ['get', 'm'],
+        startIdx,
+        startIdx + 1,
+      ],
+      [
+        'slice',
+        ['get', 'm'],
+        endIdx,
+        endIdx + 1,
+      ],
+    ];
+  }
+
+  /// Builds the static Mangrove Net Change Gain/Loss color expression for
+  /// [startYear] → [endYear].
+  static List<Object?> buildStaticChangeColorExpression({
+    required int startYear,
+    required int endYear,
+  }) {
+    final s = startYear.clamp(1985, 2024);
+    final e = endYear.clamp(s + 1, 2025);
+    final startIdx = s - 1985;
+    final endIdx = e - 1985;
+    return [
+      'case',
+      [
+        'all',
+        [
+          '==',
+          [
+            'slice',
+            ['get', 'm'],
+            startIdx,
+            startIdx + 1,
+          ],
+          '0',
+        ],
+        [
+          '==',
+          [
+            'slice',
+            ['get', 'm'],
+            endIdx,
+            endIdx + 1,
+          ],
+          '1',
+        ],
+      ],
+      '#A6CB10',
+      '#EB6240',
+    ];
+  }
+
+  /// Builds the `months_since_alert` filter for vector disturbance alerts, or
+  /// returns `null` when the full dataset range is selected.
+  static List<Object?>? buildAlertsDateFilter({
+    required PortolanCatalog? portolanCatalog,
+    required String? startLabel,
+    required String? endLabel,
+  }) {
+    final alertsAsset = portolanCatalog?.layers[GmwLayerId.deforestationAlerts];
+    final dataMin =
+        MonthYear.tryParseIso(alertsAsset?.temporalStart) ??
+        const MonthYear(2020, 1);
+    final dataMax =
+        MonthYear.tryParseIso(alertsAsset?.temporalEnd) ??
+        const MonthYear(2026, 10);
+    final selectedStart = MonthYear.tryParseLabel(startLabel);
+    final selectedEnd = MonthYear.tryParseLabel(endLabel);
+    if (selectedStart == null || selectedEnd == null) return null;
+    if (selectedStart.compareTo(dataMin) <= 0 &&
+        selectedEnd.compareTo(dataMax) >= 0) {
+      return null;
+    }
+    final minMonthsAgo = math.max(0, dataMax.monthsBetween(selectedEnd));
+    final maxMonthsAgo = math.max(
+      minMonthsAgo,
+      dataMax.monthsBetween(selectedStart),
+    );
+    return [
+      'all',
+      [
+        '>=',
+        ['get', 'months_since_alert'],
+        minMonthsAgo,
+      ],
+      [
+        '<=',
+        ['get', 'months_since_alert'],
+        maxMonthsAgo,
+      ],
+    ];
+  }
+
+  static _ParsedProtomapsStyle? _parseProtomapsStyleCached(String rawJson) {
+    final cached = _protomapsStyleCache[rawJson];
+    if (cached != null) return cached;
+    try {
+      final decodedStyle = jsonDecode(rawJson) as Map<String, Object?>;
+      final rawLayers = decodedStyle['layers'];
+      if (rawLayers is List<Object?> && rawLayers.isNotEmpty) {
+        final parsed = _ParsedProtomapsStyle(
+          layers: rawLayers.whereType<Map<String, Object?>>().toList(
+            growable: false,
+          ),
+          glyphs: decodedStyle['glyphs'] as String?,
+          sprite: decodedStyle['sprite'] as String?,
+        );
+        if (_protomapsStyleCache.length >= 2) {
+          _protomapsStyleCache.clear();
+        }
+        _protomapsStyleCache[rawJson] = parsed;
+        return parsed;
+      }
+    } catch (_) {
+      // Fall back cleanly if style JSON is malformed.
+    }
+    return null;
+  }
+
   /// Builds a MapLibre GPU filter selecting every dynamic polygon in
   /// `gmw_v4112_change` that had mangrove presence at any year in
   /// `[startYear, currentYear]`.
@@ -366,11 +504,36 @@ class MapStyleBuilder {
     final tidalMarshesSrc = resolveSource(GmwLayerId.tidalMarshes);
     final sentinel2Src = resolveSource(GmwLayerId.sentinel2Cloudless);
 
+    // Resolve Protomaps vector basemap (white/black) for Light & Dark modes
+    // first so we skip decoding the unused GeoJSON fallback basemap when active.
+    final isVectorBasemapMode =
+        state.basemap == BasemapMode.light || state.basemap == BasemapMode.dark;
+    final rawProtomapsStyleJson = state.basemap == BasemapMode.light
+        ? catalog.protomapsWhiteStyleJson
+        : (state.basemap == BasemapMode.dark
+              ? catalog.protomapsBlackStyleJson
+              : null);
+    final protomapsPmTilesUri = isVectorBasemapMode
+        ? (connectivity == ConnectivityStatus.online
+              ? 'pmtiles://${portolanCatalog?.basemapAsset?.pmtilesUrl ?? defaultProtomapsPmTilesUrl}'
+              : offlineSources.vectorBasemap?.uri)
+        : null;
+
+    final parsedProtomaps =
+        (rawProtomapsStyleJson != null && protomapsPmTilesUri != null)
+        ? _parseProtomapsStyleCached(rawProtomapsStyleJson)
+        : null;
+    final protomapsGlyphs = parsedProtomaps?.glyphs;
+    final protomapsSprite = parsedProtomaps?.sprite;
+    final protomapsLayers = parsedProtomaps?.layers;
+    final useProtomapsVector = protomapsLayers != null;
+
     final sources = <String, Object?>{
-      basemapSourceId: {
-        'type': 'geojson',
-        'data': jsonDecode(catalog.basemapGeoJson),
-      },
+      if (!useProtomapsVector)
+        basemapSourceId: {
+          'type': 'geojson',
+          'data': jsonDecode(catalog.basemapGeoJson),
+        },
       extentSourceId: extentSrc.isPmTiles
           ? extentSrc.toMapLibreSource()
           : {'type': 'geojson', 'data': jsonDecode(catalog.extentGeoJson)},
@@ -382,7 +545,7 @@ class MapStyleBuilder {
           : {'type': 'geojson', 'data': jsonDecode(catalog.alertsGeoJson)},
       userLocationSourceId: {
         'type': 'geojson',
-        'data': _buildUserLocationFeatureCollection(
+        'data': buildUserLocationFeatureCollection(
           lon: state.userLon,
           lat: state.userLat,
         ),
@@ -461,41 +624,6 @@ class MapStyleBuilder {
         'url': 'pmtiles://$stableUrl',
       };
     }
-    // Resolve Protomaps vector basemap (white/black) for Light & Dark modes.
-    final isVectorBasemapMode =
-        state.basemap == BasemapMode.light || state.basemap == BasemapMode.dark;
-    final rawProtomapsStyleJson = state.basemap == BasemapMode.light
-        ? catalog.protomapsWhiteStyleJson
-        : (state.basemap == BasemapMode.dark
-              ? catalog.protomapsBlackStyleJson
-              : null);
-    final protomapsPmTilesUri = isVectorBasemapMode
-        ? (connectivity == ConnectivityStatus.online
-              ? 'pmtiles://${portolanCatalog?.basemapAsset?.pmtilesUrl ?? defaultProtomapsPmTilesUrl}'
-              : offlineSources.vectorBasemap?.uri)
-        : null;
-
-    String? protomapsGlyphs;
-    String? protomapsSprite;
-    List<Map<String, Object?>>? protomapsLayers;
-    if (rawProtomapsStyleJson != null && protomapsPmTilesUri != null) {
-      try {
-        final decodedStyle =
-            jsonDecode(rawProtomapsStyleJson) as Map<String, Object?>;
-        final rawLayers = decodedStyle['layers'];
-        if (rawLayers is List<Object?> && rawLayers.isNotEmpty) {
-          protomapsLayers = rawLayers.whereType<Map<String, Object?>>().toList(
-            growable: false,
-          );
-          protomapsGlyphs = decodedStyle['glyphs'] as String?;
-          protomapsSprite = decodedStyle['sprite'] as String?;
-        }
-      } catch (_) {
-        // Fall back cleanly if style JSON is malformed.
-      }
-    }
-    final useProtomapsVector = protomapsLayers != null;
-
     if (useProtomapsVector) {
       sources[protomapsSourceId] = {
         'type': 'vector',
@@ -706,47 +834,24 @@ class MapStyleBuilder {
             );
           } else if (changeSrc.isVectorPmTiles) {
             final startYear =
-                (int.tryParse(config.primaryPeriodValue ?? '') ?? 1985).clamp(
-                  1985,
-                  2024,
-                );
+                int.tryParse(config.primaryPeriodValue ?? '') ?? 1985;
             final endYear =
-                (int.tryParse(config.secondaryPeriodValue ?? '') ?? 2025).clamp(
-                  startYear + 1,
-                  2025,
-                );
-            final startIdx = startYear - 1985;
-            final endIdx = endYear - 1985;
-            final startSlice = <Object?>[
-              'slice',
-              ['get', 'm'],
-              startIdx,
-              startIdx + 1,
-            ];
-            final endSlice = <Object?>[
-              'slice',
-              ['get', 'm'],
-              endIdx,
-              endIdx + 1,
-            ];
+                int.tryParse(config.secondaryPeriodValue ?? '') ?? 2025;
             layers.add({
               'id': changeFillLayerId,
               'type': 'fill',
               'source': changeSourceId,
               'source-layer': changeSrc.sourceLayer,
               'layout': {'visibility': visibility},
-              'filter': ['!=', startSlice, endSlice],
+              'filter': buildStaticChangeFilter(
+                startYear: startYear,
+                endYear: endYear,
+              ),
               'paint': {
-                'fill-color': [
-                  'case',
-                  [
-                    'all',
-                    ['==', startSlice, '0'],
-                    ['==', endSlice, '1'],
-                  ],
-                  '#A6CB10',
-                  '#EB6240',
-                ],
+                'fill-color': buildStaticChangeColorExpression(
+                  startYear: startYear,
+                  endYear: endYear,
+                ),
                 'fill-opacity': _roundOpacity(config.opacity),
               },
             });
@@ -848,45 +953,13 @@ class MapStyleBuilder {
           };
           if (alertsSrc.isVectorPmTiles) {
             alertsLayer['source-layer'] = alertsSrc.sourceLayer;
-            final alertsAsset =
-                portolanCatalog?.layers[GmwLayerId.deforestationAlerts];
-            final dataMin =
-                MonthYear.tryParseIso(alertsAsset?.temporalStart) ??
-                const MonthYear(2020, 1);
-            final dataMax =
-                MonthYear.tryParseIso(alertsAsset?.temporalEnd) ??
-                const MonthYear(2026, 10);
-            final selectedStart = MonthYear.tryParseLabel(
-              config.primaryPeriodValue,
+            final alertsFilter = buildAlertsDateFilter(
+              portolanCatalog: portolanCatalog,
+              startLabel: config.primaryPeriodValue,
+              endLabel: config.secondaryPeriodValue,
             );
-            final selectedEnd = MonthYear.tryParseLabel(
-              config.secondaryPeriodValue,
-            );
-            if (selectedStart != null &&
-                selectedEnd != null &&
-                (selectedStart.compareTo(dataMin) > 0 ||
-                    selectedEnd.compareTo(dataMax) < 0)) {
-              final minMonthsAgo = math.max(
-                0,
-                dataMax.monthsBetween(selectedEnd),
-              );
-              final maxMonthsAgo = math.max(
-                minMonthsAgo,
-                dataMax.monthsBetween(selectedStart),
-              );
-              alertsLayer['filter'] = [
-                'all',
-                [
-                  '>=',
-                  ['get', 'months_since_alert'],
-                  minMonthsAgo,
-                ],
-                [
-                  '<=',
-                  ['get', 'months_since_alert'],
-                  maxMonthsAgo,
-                ],
-              ];
+            if (alertsFilter != null) {
+              alertsLayer['filter'] = alertsFilter;
             }
           }
           layers.add(alertsLayer);
@@ -1036,7 +1109,7 @@ class MapStyleBuilder {
   static double _roundOpacity(double value) =>
       double.parse(value.clamp(0.0, 1.0).toStringAsFixed(3));
 
-  static Map<String, Object?> _buildUserLocationFeatureCollection({
+  static Map<String, Object?> buildUserLocationFeatureCollection({
     double? lon,
     double? lat,
   }) {
@@ -1057,6 +1130,18 @@ class MapStyleBuilder {
       ],
     };
   }
+}
+
+class _ParsedProtomapsStyle {
+  const _ParsedProtomapsStyle({
+    required this.layers,
+    required this.glyphs,
+    required this.sprite,
+  });
+
+  final List<Map<String, Object?>> layers;
+  final String? glyphs;
+  final String? sprite;
 }
 
 class _ResolvedSource {

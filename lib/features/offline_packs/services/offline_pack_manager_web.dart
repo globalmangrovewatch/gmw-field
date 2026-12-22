@@ -60,4 +60,9 @@ class OfflinePackManager {
     List<OfflinePack> packs, {
     String? preferredAoiId,
   }) async => const ResolvedOfflineSources();
+
+  OfflinePack evaluateSyncStatus(OfflinePack pack, PortolanCatalog catalog) =>
+      pack;
+
+  void close() {}
 }

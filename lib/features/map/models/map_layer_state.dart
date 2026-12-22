@@ -81,6 +81,44 @@ class MapLayerConfig {
           availableSecondaryPeriods ?? this.availableSecondaryPeriods,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is MapLayerConfig &&
+            other.id == id &&
+            other.title == title &&
+            other.subtitle == subtitle &&
+            other.enabled == enabled &&
+            other.opacity == opacity &&
+            other.primaryPeriodTitle == primaryPeriodTitle &&
+            other.primaryPeriodValue == primaryPeriodValue &&
+            other.secondaryPeriodTitle == secondaryPeriodTitle &&
+            other.secondaryPeriodValue == secondaryPeriodValue &&
+            listEquals(
+              other.availablePrimaryPeriods,
+              availablePrimaryPeriods,
+            ) &&
+            listEquals(
+              other.availableSecondaryPeriods,
+              availableSecondaryPeriods,
+            ));
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    title,
+    subtitle,
+    enabled,
+    opacity,
+    primaryPeriodTitle,
+    primaryPeriodValue,
+    secondaryPeriodTitle,
+    secondaryPeriodValue,
+    Object.hashAll(availablePrimaryPeriods),
+    Object.hashAll(availableSecondaryPeriods),
+  );
 }
 
 /// Immutable root state for the Phase 1 Map screen.

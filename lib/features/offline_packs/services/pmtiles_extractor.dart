@@ -51,6 +51,7 @@ class PmTilesExtractionResult {
 class PmTilesExtractor {
   PmTilesExtractor({http.Client? httpClient, PmTilesWriter? writer})
     : _httpClient = httpClient ?? http.Client(),
+      _ownsHttpClient = httpClient == null,
       _writer = writer ?? const PmTilesWriter();
 
   static const int _initialProbeBytes = 16384;
@@ -58,7 +59,14 @@ class PmTilesExtractor {
   static const int _maxCoalesceBatchBytes = 2 * 1024 * 1024;
 
   final http.Client _httpClient;
+  final bool _ownsHttpClient;
   final PmTilesWriter _writer;
+
+  void close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+  }
 
   /// Estimates total tile bytes overlapping [bbox] by reading only the header and
   /// intersecting directory blocks via HTTP `Range` requests.
@@ -178,7 +186,8 @@ class PmTilesExtractor {
       );
     }
 
-    final archiveBytes = _writer.buildArchive(
+    final bytesWritten = await _writer.writeArchiveToFile(
+      outputFile: outputFile,
       tilesById: tilesById,
       tileType: header.tileType,
       tileCompression: header.tileCompression,
@@ -191,15 +200,10 @@ class PmTilesExtractor {
           : PmTilesCompression.gzip,
     );
 
-    if (!await outputFile.parent.exists()) {
-      await outputFile.parent.create(recursive: true);
-    }
-    await outputFile.writeAsBytes(archiveBytes, flush: true);
-
     return PmTilesExtractionResult(
       outputPath: outputFile.path,
       tilesExtracted: tilesById.length,
-      bytesWritten: archiveBytes.length,
+      bytesWritten: bytesWritten,
       tileType: header.tileType,
       minZoom: effectiveMinZ <= effectiveMaxZ ? effectiveMinZ : header.minZoom,
       maxZoom: effectiveMinZ <= effectiveMaxZ ? effectiveMaxZ : header.maxZoom,

@@ -58,6 +58,11 @@ class OfflinePackManager {
   final PmTilesWriter _writer;
   final BasemapTileDownloader _basemapDownloader;
 
+  void close() {
+    _extractor.close();
+    _basemapDownloader.close();
+  }
+
   Future<Directory> _ensurePacksDir() async {
     final docsDir = await _documentsDirectoryProvider();
     final packsDir = Directory(p.join(docsDir.path, _packsDirName));
@@ -111,12 +116,12 @@ class OfflinePackManager {
       final validYearSourceLayers = <int, String>{};
       for (final entry in pack.extentYearFiles.entries) {
         final file = File(p.join(packsDir.path, entry.value));
-        if (file.existsSync()) {
+        if (await file.exists()) {
           validYearFiles[entry.key] = entry.value;
           final recorded = pack.extentYearBytes[entry.key] ?? 0;
           validYearBytes[entry.key] = recorded > 0
               ? recorded
-              : file.lengthSync();
+              : await file.length();
           final sourceLayer = pack.extentYearSourceLayers[entry.key];
           if (sourceLayer != null) {
             validYearSourceLayers[entry.key] = sourceLayer;
@@ -135,12 +140,12 @@ class OfflinePackManager {
           continue;
         }
         final file = File(p.join(packsDir.path, entry.value));
-        if (file.existsSync()) {
+        if (await file.exists()) {
           validLayerFiles[entry.key] = entry.value;
           final recorded = pack.layerFileBytes[entry.key] ?? 0;
           validLayerBytes[entry.key] = recorded > 0
               ? recorded
-              : file.lengthSync();
+              : await file.length();
           final sourceLayer = pack.layerSourceLayers[entry.key];
           if (sourceLayer != null) {
             validLayerSourceLayers[entry.key] = sourceLayer;
@@ -154,11 +159,11 @@ class OfflinePackManager {
       var validBasemapBytes = 0;
       if (pack.basemapFile != null && pack.basemapFile!.isNotEmpty) {
         final bmFile = File(p.join(packsDir.path, pack.basemapFile!));
-        if (bmFile.existsSync()) {
+        if (await bmFile.exists()) {
           validBasemapFile = pack.basemapFile;
           validBasemapBytes = pack.basemapBytes > 0
               ? pack.basemapBytes
-              : bmFile.lengthSync();
+              : await bmFile.length();
         } else {
           manifestChanged = true;
         }
@@ -169,11 +174,11 @@ class OfflinePackManager {
       if (pack.vectorBasemapFile != null &&
           pack.vectorBasemapFile!.isNotEmpty) {
         final vecFile = File(p.join(packsDir.path, pack.vectorBasemapFile!));
-        if (vecFile.existsSync()) {
+        if (await vecFile.exists()) {
           validVectorBasemapFile = pack.vectorBasemapFile;
           validVectorBasemapBytes = pack.vectorBasemapBytes > 0
               ? pack.vectorBasemapBytes
-              : vecFile.lengthSync();
+              : await vecFile.length();
         } else {
           manifestChanged = true;
         }
@@ -227,7 +232,7 @@ class OfflinePackManager {
     }
 
     if (catalog != null) {
-      return [for (final pack in cleaned) _evaluateSyncStatus(pack, catalog)];
+      return [for (final pack in cleaned) evaluateSyncStatus(pack, catalog)];
     }
     return cleaned;
   }
@@ -835,7 +840,7 @@ class OfflinePackManager {
     );
   }
 
-  OfflinePack _evaluateSyncStatus(OfflinePack pack, PortolanCatalog catalog) {
+  OfflinePack evaluateSyncStatus(OfflinePack pack, PortolanCatalog catalog) {
     if (pack.layerUpdatedAt.isEmpty) return pack;
     for (final entry in pack.layerUpdatedAt.entries) {
       final remoteAsset = catalog.layers[entry.key];

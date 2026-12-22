@@ -10,6 +10,7 @@ const String _vfsTmpPath = '/gmw_stats_tmp.sqlite';
 
 WasmSqlite3? _cachedSqlite;
 InMemoryFileSystem? _cachedVfs;
+String? _loadedBundledAssetVersion;
 
 Future<(WasmSqlite3, InMemoryFileSystem)> _ensureWasmSqlite() async {
   if (_cachedSqlite != null && _cachedVfs != null) {
@@ -45,12 +46,16 @@ Future<StatsDbHandle> openBundledStatsDb({
   DocumentsDirectoryProvider? documentsDirectoryProvider,
 }) async {
   final (sqlite, vfs) = await _ensureWasmSqlite();
-  final byteData = await assetBundle.load(bundledDbAsset);
-  final bytes = byteData.buffer.asUint8List(
-    byteData.offsetInBytes,
-    byteData.lengthInBytes,
-  );
-  _writeVfsFile(vfs, _vfsDbPath, bytes);
+  final assetVersion = '$bundledDbAsset@$bundledDbUpdatedAt';
+  if (_loadedBundledAssetVersion != assetVersion) {
+    final byteData = await assetBundle.load(bundledDbAsset);
+    final bytes = byteData.buffer.asUint8List(
+      byteData.offsetInBytes,
+      byteData.lengthInBytes,
+    );
+    _writeVfsFile(vfs, _vfsDbPath, bytes);
+    _loadedBundledAssetVersion = assetVersion;
+  }
   final db = sqlite.open(_vfsDbPath, mode: OpenMode.readOnly);
   return (db: db, path: 'wasm://$_vfsDbPath');
 }
@@ -82,6 +87,7 @@ Future<StatsDbHandle> replaceStatsDbWithBytes({
 
   currentDb?.close();
   _writeVfsFile(vfs, _vfsDbPath, bytes);
+  _loadedBundledAssetVersion = null;
   final db = sqlite.open(_vfsDbPath, mode: OpenMode.readOnly);
   return (db: db, path: 'wasm://$_vfsDbPath');
 }

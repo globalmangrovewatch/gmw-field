@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/mosaics/services/planet_tfo_service.dart';
 
-final planetTfoServiceProvider = Provider<PlanetTfoService>(
-  (ref) => PlanetTfoService(),
-);
+final planetTfoServiceProvider = Provider<PlanetTfoService>((ref) {
+  final service = PlanetTfoService();
+  ref.onDispose(service.close);
+  return service;
+});
 
 class PlanetTfoMosaicsNotifier extends AsyncNotifier<List<PlanetTfoMosaic>> {
   @override

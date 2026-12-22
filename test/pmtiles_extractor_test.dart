@@ -181,4 +181,95 @@ void main() {
       }
     },
   );
+
+  test(
+    'countTilesInBbox matches bboxToTileCoords length without allocations',
+    () {
+      const boxes = [
+        GeoBbox(west: 88.95, south: 21.75, east: 89.48, north: 22.15),
+        GeoBbox(west: 95.0, south: -11.0, east: 141.0, north: 6.0),
+        GeoBbox(west: -17.0, south: 10.8, east: -13.6, north: 12.7),
+      ];
+      for (final bbox in boxes) {
+        for (final maxZ in [4, 7, 10]) {
+          expect(
+            countTilesInBbox(bbox, 2, maxZ),
+            bboxToTileCoords(bbox, 2, maxZ).length,
+          );
+        }
+      }
+      expect(countTilesInBbox(boxes.first, 8, 6), 0);
+    },
+  );
+
+  test('PmTilesWriter deduplicates identical payloads, RLE-merges Hilbert runs, and streams byte-identically to file', () async {
+    final oceanTile = Uint8List.fromList(utf8.encode('uniform-ocean-jpeg'));
+    final coastTile = Uint8List.fromList(utf8.encode('unique-coast-jpeg'));
+    final tiles = <int, Uint8List>{
+      10: oceanTile,
+      11: Uint8List.fromList(oceanTile), // contiguous identical -> RLE merge
+      12: Uint8List.fromList(oceanTile), // contiguous identical -> RLE merge
+      13: coastTile,
+      20: Uint8List.fromList(
+        oceanTile,
+      ), // non-contiguous identical -> dedup offset
+    };
+
+    const writer = PmTilesWriter();
+    const bounds = GeoBbox(west: 88.0, south: 21.0, east: 90.0, north: 23.0);
+    final inMemory = writer.buildArchive(
+      tilesById: tiles,
+      tileType: PmTilesTileType.jpeg,
+      tileCompression: PmTilesCompression.none,
+      minZoom: 2,
+      maxZoom: 8,
+      bounds: bounds,
+      metadata: const {'name': 'dedup_rle_test'},
+    );
+
+    final header = PmTilesHeader.decode(inMemory);
+    expect(header.numAddressedTiles, 5);
+    expect(header.numTileEntries, 3); // (10..12 RLE), (13), (20)
+    expect(header.numTileContents, 2); // ocean + coast stored once each
+    expect(header.clustered, isTrue);
+
+    final dir = decodePmTilesDirectory(
+      Uint8List.sublistView(
+        inMemory,
+        header.rootDirOffset,
+        header.rootDirOffset + header.rootDirLength,
+      ),
+      header.internalCompression,
+    );
+    expect(dir.length, 3);
+    expect(dir[0].tileId, 10);
+    expect(dir[0].runLength, 3);
+    expect(dir[1].tileId, 13);
+    expect(dir[1].runLength, 1);
+    expect(dir[2].tileId, 20);
+    expect(dir[2].offset, dir[0].offset); // shared deduplicated blob
+
+    final tempDir = await Directory.systemTemp.createTemp(
+      'gmw_pmtiles_stream_',
+    );
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+    final outFile = File(p.join(tempDir.path, 'streamed.pmtiles'));
+    final written = await writer.writeArchiveToFile(
+      outputFile: outFile,
+      tilesById: tiles,
+      tileType: PmTilesTileType.jpeg,
+      tileCompression: PmTilesCompression.none,
+      minZoom: 2,
+      maxZoom: 8,
+      bounds: bounds,
+      metadata: const {'name': 'dedup_rle_test'},
+    );
+
+    expect(written, inMemory.length);
+    expect(await outFile.readAsBytes(), orderedEquals(inMemory));
+  });
 }
