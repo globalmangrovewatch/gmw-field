@@ -10,9 +10,9 @@ class ChangeAnimationState {
   const ChangeAnimationState({
     this.isActive = false,
     this.isPlaying = false,
-    this.startYear = 2015,
+    this.startYear = 1985,
     this.endYear = 2025,
-    this.currentYear = 2015,
+    this.currentYear = 1985,
     this.speedMultiplier = 1.0,
   });
 

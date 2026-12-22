@@ -169,7 +169,7 @@ class MapStateNotifier extends Notifier<MapState> {
           enabled: false,
           opacity: 1.0,
           primaryPeriodTitle: 'Start Year',
-          primaryPeriodValue: '2015',
+          primaryPeriodValue: '1985',
           availablePrimaryPeriods: [
             '1985',
             '1986',

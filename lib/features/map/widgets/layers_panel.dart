@@ -365,7 +365,7 @@ class _LayerCard extends ConsumerWidget {
                   ),
                   onPressed: () {
                     final s =
-                        int.tryParse(config.primaryPeriodValue ?? '') ?? 2015;
+                        int.tryParse(config.primaryPeriodValue ?? '') ?? 1985;
                     final e =
                         int.tryParse(config.secondaryPeriodValue ?? '') ?? 2025;
                     ref

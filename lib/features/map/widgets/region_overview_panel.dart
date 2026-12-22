@@ -1111,7 +1111,7 @@ class _NetChangeCard extends ConsumerWidget {
     final endPeriods = filterSecondaryPeriods(config);
     final currentStart = startPeriods.contains(config.primaryPeriodValue)
         ? config.primaryPeriodValue!
-        : (startPeriods.isNotEmpty ? startPeriods.first : '2015');
+        : (startPeriods.isNotEmpty ? startPeriods.first : '1985');
     final currentEnd = endPeriods.contains(config.secondaryPeriodValue)
         ? config.secondaryPeriodValue!
         : (endPeriods.isNotEmpty ? endPeriods.first : '2025');
@@ -1383,7 +1383,7 @@ class _NetChangeCard extends ConsumerWidget {
                 minimumSize: const Size(0, GmwSpacing.touchTarget),
               ),
               onPressed: () {
-                final s = int.tryParse(currentStart) ?? 2015;
+                final s = int.tryParse(currentStart) ?? 1985;
                 final e = int.tryParse(currentEnd) ?? 2025;
                 ref
                     .read(changeAnimationProvider.notifier)

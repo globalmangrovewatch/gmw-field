@@ -706,7 +706,7 @@ class MapStyleBuilder {
             );
           } else if (changeSrc.isVectorPmTiles) {
             final startYear =
-                (int.tryParse(config.primaryPeriodValue ?? '') ?? 2015).clamp(
+                (int.tryParse(config.primaryPeriodValue ?? '') ?? 1985).clamp(
                   1985,
                   2024,
                 );

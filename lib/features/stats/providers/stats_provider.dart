@@ -55,7 +55,7 @@ final activeAoiStatsProvider = FutureProvider<AoiStatsSnapshot?>((ref) async {
     extentConfig.primaryPeriodValue,
     fallback: 2025,
   );
-  final startYear = _parseYear(changeConfig.primaryPeriodValue, fallback: 2015);
+  final startYear = _parseYear(changeConfig.primaryPeriodValue, fallback: 1985);
   final endYear = _parseYear(changeConfig.secondaryPeriodValue, fallback: 2025);
 
   return db.getStatsForAoi(

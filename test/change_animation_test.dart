@@ -370,11 +370,11 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('change_animation_bar')), findsOneWidget);
-      expect(find.text('Change since 2015'), findsOneWidget);
+      expect(find.text('Change since 1985'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const Key('anim_current_year_badge')),
-          matching: find.text('2015'),
+          matching: find.text('1985'),
         ),
         findsOneWidget,
       );

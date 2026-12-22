@@ -26,7 +26,7 @@ Use a clean, feature-first layout with Web-safe conditional imports (`*_io.dart`
 - `lib/features/auth/` — (Phase 3) OAuth 2.0 / OIDC PKCE integration with GMW SSO.
 
 ## Design System Rules
-- Follow `/DESIGN.md` for all colors, typography, spacing, and radii (e.g., Mangrove Extent `#00C5BD`, Gain `#A6CB10`, Loss `#EB6240`, Tidal Marshes Ocean Blue `#12689B`).
+- Follow `/DESIGN.md` for all colors, typography, spacing, and radii (e.g., Mangrove Extent 30m `#006A65`, Mangrove Extent 2020 10m `#00C5BD`, Gain `#A6CB10`, Loss `#EB6240`, Tidal Marshes Warm Sand `#C8A96A`).
 - Design for **outdoor field readability**: high contrast, large touch targets (minimum `48x48 dp`), one-handed thumb access via bottom sheets on mobile, and a collapsible `396 px` left sidebar on wide/desktop viewports (`>= 768 px`).
 - Keep map controls unobtrusive so the geospatial canvas remains the hero element.
 
@@ -34,7 +34,7 @@ Use a clean, feature-first layout with Web-safe conditional imports (`*_io.dart`
 - **Offline by default (mobile):** The app must boot, render cached layers and cached offline basemaps, and toggle visibility with zero network access (Airplane Mode).
 - **Separate basemap from overlays:** Never bundle basemap and GMW overlay layers into a single monolithic file.
 - **iOS & Web parity:** Development runs on Ubuntu/Android, while iOS builds run on cloud macOS CI and Web deploys via `.github/workflows/deploy_web.yml` to GitHub Pages. Never introduce Android-only APIs or unguarded `dart:io` imports without cross-platform abstractions.
-- **Secrets:** Never commit `env.local.json` or raw API keys. Pass local keys via `--dart-define-from-file=env.local.json`; public/Web builds must work cleanly with zero API keys (Protomaps Light/Dark + EOxCloudless 2025).
+- **Secrets:** Never commit `env.local.json` or raw API keys. Pass local keys via `--dart-define-from-file=env.local.json`; public/Web builds must work cleanly with zero API keys (Protomaps Light/Dark + EOxCloudless 2018–2025).
 
 ## Verification Standards
 Before finishing any task:

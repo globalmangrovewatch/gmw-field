@@ -1,8 +1,8 @@
 # Global Mangrove Watch Field (`gmw-field`) — Session Handoff
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 **Workspace:** `/home/lammert/Dev/gmw-mobile`
-**Branch / HEAD:** `main` at `f70e95f` (clean working tree; `env.local.json` untracked/local)
+**Branch / HEAD:** `main` at `30c4b5e` (+ `1985` Net Change default & handoff update; `env.local.json` untracked/local)
 **Live Web App:** `https://globalmangrovewatch.github.io/gmw-field/`
 **Live Portolan SDI Catalog:** `https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json`
 
@@ -23,7 +23,7 @@ Harmonized titles and subtitles shared verbatim across **Layers** and **Stats** 
 1. **Mangrove Disturbance Alerts** (`deforestationAlerts`, ON by default) — `GMW Alerts 2019 - <Mmm-YYYY> (20m)` (dynamically updated from STAC temporal bounds, e.g. `GMW Alerts 2019 - Oct-2026 (20m)`), 5-class age ramp + Start/End Date pickers.
 2. **Mangrove Extent** (`mangroveExtent`, ON by default) — `GMW v4.1.12 1985 - 2025 (30m)`, 41 annual archives (`1985–2025`), `#006A65` (matching permanent mangrove in Change Animation).
 3. **Mangrove Extent 2020** (`mangroveExtent2020`, OFF) — `GMW v4.0.23 2020 (10m)`, lighter teal `#00C5BD` fill (`#006A65` outline) & legend pill swatch so it stands out against the 30m layer.
-4. **Mangrove Net Change** (`mangroveChange`, OFF) — `GMW v4.1.12 1985 - 2025 (30m)`, global 41-year bitmask PMTiles (`gmw-v4112-change`), Gain `#A6CB10` / Loss `#EB6240`, Start/End Year pickers.
+4. **Mangrove Net Change** (`mangroveChange`, OFF) — `GMW v4.1.12 1985 - 2025 (30m)`, global 41-year bitmask PMTiles (`gmw-v4112-change`), Gain `#A6CB10` / Loss `#EB6240`, Start/End Year pickers (defaults: `1985` → `2025`).
 5. **Monthly Satellite Mosaics** (`monthlyMosaics`, OFF; hidden on Web without key) — `Planet TFO (4.77m) · © Planet Labs PBC`, dynamic monthly list from Planet Tropical Forest Observatory API.
 6. **Tidal Marshes** (`tidalMarshes`, OFF) — `Global Tidal Marshes 2020 (10m)`, raster PMTiles hue-rotated to Warm Sand (`#C8A96A`), Warm Sand legend pill swatch in Stats.
 7. **Sentinel-2 Cloudless** (`sentinel2Cloudless`, OFF, last by default) — `EOX Sentinel-2 Cloudless (10m) · 2018–2025`, open-licensed EOX WMTS annual mosaics (`2018–2025`, works on Android, iOS & Web with zero API keys).
@@ -59,6 +59,7 @@ Harmonized titles and subtitles shared verbatim across **Layers** and **Stats** 
 - **Vector Tiling Preference:** For future Portolan data-pipeline prompts, prefer **Tylertoo** over Tippecanoe.
 - **Legacy `PortolanData/stats/` on S3:** Deleted from S3; `gmw_stats.sqlite` is bundled directly in the app (`assets/sample_data/gmw_stats.sqlite`).
 - **Verification baseline:** `dart format lib test`, `dart analyze --fatal-infos` (**0 issues**), `flutter test` (**56/56 passing**).
+- **Verified Android Emulators:** `Pixel_10_Pro` (`1080×2400`), `Pixel_10_Pro_Fold` (`2076×2152` unfolded wide layout), and `Pixel_6a` (`1080×2400` smaller phone).
 
 ---
 
@@ -68,7 +69,7 @@ Harmonized titles and subtitles shared verbatim across **Layers** and **Stats** 
 # Static analysis & full test suite
 dart format lib test && dart analyze --fatal-infos && flutter test
 
-# Android Emulator (Pixel_10_Pro)
+# Android Emulators (Pixel_10_Pro | Pixel_10_Pro_Fold | Pixel_6a)
 /home/lammert/Android/Sdk/emulator/emulator -avd Pixel_10_Pro -no-snapshot-save
 flutter run -d emulator-5554 --dart-define-from-file=env.local.json
 

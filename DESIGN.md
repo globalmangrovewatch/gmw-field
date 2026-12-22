@@ -9,7 +9,7 @@ Global Mangrove Watch Field is a rugged, sunlight-readable Material 3 mobile int
 
 ## Colors
 
-The palette follows the Global Mangrove Watch brand guidelines: deep mangrove teal (`#006A65` / `#00857F`) for primary actions and mangrove habitat extent (matching the permanent mangrove class in change animations), paired with bright mangrove teal (`#00C5BD`) and secondary brand hues—ocean blue (`#12689B`), mangrove green (`#679C42`), lime (`#D6E029`), and coastal slate (`#728B92`)—plus warm yellow-to-magenta alert hues (`alert-yellow` through `alert-magenta`) for deforestation disturbance signals. Pure white (`surface-container-lowest`) and deep charcoal neutrals (`#151C23`) ensure maximum legibility under direct sunlight.
+The palette follows the Global Mangrove Watch brand guidelines: deep mangrove teal (`#006A65` / `#00857F`) for primary actions and 30m mangrove habitat extent (matching the permanent mangrove class in change animations), bright mangrove teal (`#00C5BD`) for the 10m Mangrove Extent 2020 baseline, warm sand (`#C8A96A`) for tidal marshes, and secondary brand hues—ocean blue (`#12689B`), mangrove green (`#679C42`), lime (`#D6E029`), and coastal slate (`#728B92`)—plus warm yellow-to-magenta alert hues (`alert-yellow` through `alert-magenta`) for deforestation disturbance signals. Pure white (`surface-container-lowest`) and deep charcoal neutrals (`#151C23`) ensure maximum legibility under direct sunlight.
 
 - **Primary & Primary Container:** Deep mangrove teal (`#006A65` / `#00857F`) for primary buttons, active switches, and brand headers.
 - **Map & Alert Accents:** Mode-agnostic semantic hues for mangrove extent (`mangrove-extent`), mangrove gain (`mangrove-gain`), secondary brand accents (`brand-ocean`, `brand-lime`, `brand-slate`), deforestation alerts (`alert-yellow`, `alert-amber`, `alert-orange`, `alert-red`, `alert-magenta`), and offline readiness (`status-offline`, `status-offline-bg`).
@@ -18,7 +18,9 @@ The palette follows the Global Mangrove Watch brand guidelines: deep mangrove te
 ```yaml
 colors:
   mangrove-extent: "#006A65"
+  mangrove-extent-2020: "#00C5BD"
   mangrove-gain: "#679C42"
+  tidal-marsh: "#C8A96A"
   brand-ocean: "#12689B"
   brand-lime: "#D6E029"
   brand-slate: "#728B92"
