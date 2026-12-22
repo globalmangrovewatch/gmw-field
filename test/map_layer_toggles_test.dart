@@ -190,11 +190,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('GMW v4.0.23 2020 (10m)'), findsOneWidget);
 
-      // 4. Verify Tidal Marshes is last by default with its Ocean Blue legend & harmonized subtitle.
-      expect(
-        container.read(mapStateProvider).layerOrder.last,
-        GmwLayerId.tidalMarshes,
-      );
+      // 4. Verify Tidal Marshes precedes Sentinel-2 Cloudless (which is last by default).
+      final defaultOrder = container.read(mapStateProvider).layerOrder;
+      expect(defaultOrder[defaultOrder.length - 2], GmwLayerId.tidalMarshes);
+      expect(defaultOrder.last, GmwLayerId.sentinel2Cloudless);
       final marshesSwitchFinder = find.byKey(
         const Key('layer_toggle_tidalMarshes'),
       );
@@ -204,6 +203,42 @@ void main() {
       expect(find.text('Tidal Marshes'), findsOneWidget);
       expect(find.text('Global Tidal Marshes 2020 (10m)'), findsOneWidget);
       expect(find.text('Tidal marsh habitat (10m, 2020)'), findsOneWidget);
+
+      // 4b. Verify Sentinel-2 Cloudless is last by default with stacked Mosaic Year selector & EOX legend.
+      final s2SwitchFinder = find.byKey(
+        const Key('layer_toggle_sentinel2Cloudless'),
+      );
+      await tester.ensureVisible(s2SwitchFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Switch>(s2SwitchFinder).value, isFalse);
+      expect(find.text('Sentinel-2 Cloudless'), findsOneWidget);
+      expect(
+        find.text('EOX Sentinel-2 Cloudless (10m) · 2018–2025'),
+        findsOneWidget,
+      );
+      final s2YearDropdownFinder = find.byKey(
+        const Key('layer_primary_period_sentinel2Cloudless'),
+      );
+      await tester.ensureVisible(s2YearDropdownFinder);
+      await tester.pumpAndSettle();
+      final s2LabelRect = tester.getRect(find.text('Mosaic Year'));
+      final s2DropdownRect = tester.getRect(s2YearDropdownFinder);
+      expect(s2DropdownRect.top, greaterThanOrEqualTo(s2LabelRect.bottom));
+      expect(
+        find.text('10m annual mosaic · © EOX / Sentinel-2 cloudless'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(s2SwitchFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(s2SwitchFinder);
+      await tester.pump();
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.sentinel2Cloudless)
+            .enabled,
+        isTrue,
+      );
 
       // 5. Switch to Download view via the bottom sheet's Download tab.
       final offlineTabFinder = find.byKey(const Key('sheet_tab_offline'));

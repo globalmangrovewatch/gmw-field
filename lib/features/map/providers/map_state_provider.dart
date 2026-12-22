@@ -100,6 +100,7 @@ class MapStateNotifier extends Notifier<MapState> {
         GmwLayerId.mangroveChange,
         GmwLayerId.monthlyMosaics,
         GmwLayerId.tidalMarshes,
+        GmwLayerId.sentinel2Cloudless,
       ],
       layers: {
         GmwLayerId.mangroveExtent: const MapLayerConfig(
@@ -285,6 +286,16 @@ class MapStateNotifier extends Notifier<MapState> {
           subtitle: 'Global Tidal Marshes 2020 (10m)',
           enabled: false,
           opacity: 1.0,
+        ),
+        GmwLayerId.sentinel2Cloudless: const MapLayerConfig(
+          id: GmwLayerId.sentinel2Cloudless,
+          title: 'Sentinel-2 Cloudless',
+          subtitle: 'EOX Sentinel-2 Cloudless (10m) · 2018–2025',
+          enabled: false,
+          opacity: 1.0,
+          primaryPeriodTitle: 'Mosaic Year',
+          primaryPeriodValue: '${BasemapConfig.eoxLatestYear}',
+          availablePrimaryPeriods: BasemapConfig.eoxAvailableYears,
         ),
       },
     );

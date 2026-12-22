@@ -22,6 +22,27 @@ class BasemapConfig {
   static const String defaultMapboxSatelliteStyle =
       'mapbox/satellite-streets-v12';
 
+  /// Supported annual EOX Sentinel-2 Cloudless mosaic years (2018 onwards).
+  static const int eoxMinYear = 2018;
+  static const int eoxLatestYear = 2025;
+  static const List<String> eoxAvailableYears = [
+    '2025',
+    '2024',
+    '2023',
+    '2022',
+    '2021',
+    '2020',
+    '2019',
+    '2018',
+  ];
+
+  /// Open-licensed EOX Sentinel-2 Cloudless WMTS tile URL template for [year]
+  /// (clamped to [eoxMinYear]..[eoxLatestYear], CC BY-NC-SA 4.0).
+  static String eoxSatelliteTileUrl(int year) {
+    final clampedYear = year.clamp(eoxMinYear, eoxLatestYear);
+    return 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${clampedYear}_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
+  }
+
   /// Open-licensed EOX Sentinel-2 Cloudless 2025 global mosaic (CC BY-NC-SA 4.0).
   static const String eox2025SatelliteTileUrl =
       'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';

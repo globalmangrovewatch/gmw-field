@@ -423,7 +423,7 @@ class _LayerLegend extends StatelessWidget {
         children: [
           _pillSwatch(
             color: GmwColors.mangroveExtent,
-            borderColor: scheme.primary,
+            borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
           Expanded(
@@ -521,6 +521,32 @@ class _LayerLegend extends StatelessWidget {
           Expanded(
             child: Text(
               'Tidal marsh habitat (10m, 2020)',
+              style: labelStyle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      GmwLayerId.sentinel2Cloudless => Row(
+        children: [
+          Container(
+            width: 20,
+            height: 10,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(GmwRadii.full),
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+              gradient: const LinearGradient(
+                colors: [GmwColors.brandOcean, GmwColors.mangroveGain],
+              ),
+            ),
+          ),
+          const SizedBox(width: GmwSpacing.gutterSm),
+          Expanded(
+            child: Text(
+              '10m annual mosaic · © EOX / Sentinel-2 cloudless',
               style: labelStyle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

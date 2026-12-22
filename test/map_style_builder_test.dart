@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
+import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
@@ -1194,5 +1197,179 @@ void main() {
         36,
       ],
     ]);
+  });
+
+  test('generates year-parameterized EOX Sentinel-2 Cloudless WMTS URLs (2018–2025) with clamping', () {
+    expect(BasemapConfig.eoxAvailableYears, [
+      '2025',
+      '2024',
+      '2023',
+      '2022',
+      '2021',
+      '2020',
+      '2019',
+      '2018',
+    ]);
+    expect(
+      BasemapConfig.eoxSatelliteTileUrl(2025),
+      'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
+    );
+    expect(
+      BasemapConfig.eoxSatelliteTileUrl(2018),
+      'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2018_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg',
+    );
+    expect(
+      BasemapConfig.eoxSatelliteTileUrl(2015),
+      BasemapConfig.eoxSatelliteTileUrl(2018),
+    );
+    expect(
+      BasemapConfig.eoxSatelliteTileUrl(2030),
+      BasemapConfig.eoxSatelliteTileUrl(2025),
+    );
+  });
+
+  test('renders keyless EOX Sentinel-2 Cloudless overlay online, updates on year change, hides during animation, and omits offline', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    const keylessBuilder = MapStyleBuilder(basemapConfig: BasemapConfig());
+    final notifier = container.read(mapStateProvider.notifier)
+      ..toggleLayer(GmwLayerId.sentinel2Cloudless);
+
+    final style2025 = jsonDecode(
+      keylessBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final src2025 =
+        (style2025['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.sentinel2SourceId]!
+            as Map<String, Object?>;
+    expect(src2025['type'], 'raster');
+    expect(src2025['maxzoom'], 14);
+    expect(
+      (src2025['tiles']! as List<Object?>).first,
+      BasemapConfig.eoxSatelliteTileUrl(2025),
+    );
+    final layer2025 = (style2025['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.sentinel2OverlayLayerId);
+    expect(
+      (layer2025['layout']! as Map<String, Object?>)['visibility'],
+      'visible',
+    );
+
+    // Switch year to 2018 -> tile URL updates immediately.
+    notifier.setLayerPrimaryPeriod(GmwLayerId.sentinel2Cloudless, '2018');
+    final style2018 = jsonDecode(
+      keylessBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.online,
+      ),
+    ) as Map<String, Object?>;
+    final src2018 =
+        (style2018['sources']!
+                as Map<String, Object?>)[MapStyleBuilder.sentinel2SourceId]!
+            as Map<String, Object?>;
+    expect(
+      (src2018['tiles']! as List<Object?>).first,
+      BasemapConfig.eoxSatelliteTileUrl(2018),
+    );
+
+    // Hidden while change animation is active.
+    final animStyle = jsonDecode(
+      keylessBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.online,
+        animation: const ChangeAnimationState(
+          isActive: true,
+          startYear: 2015,
+          endYear: 2025,
+          currentYear: 2020,
+        ),
+      ),
+    ) as Map<String, Object?>;
+    final animLayer = (animStyle['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .firstWhere((l) => l['id'] == MapStyleBuilder.sentinel2OverlayLayerId);
+    expect(
+      (animLayer['layout']! as Map<String, Object?>)['visibility'],
+      'none',
+    );
+
+    // Offline without local PMTiles -> source and layer omitted.
+    final offlineStyle = jsonDecode(
+      keylessBuilder.buildStyleJson(
+        localCatalog,
+        container.read(mapStateProvider),
+        connectivity: ConnectivityStatus.offline,
+      ),
+    ) as Map<String, Object?>;
+    expect(
+      (offlineStyle['sources']! as Map<String, Object?>).containsKey(
+        MapStyleBuilder.sentinel2SourceId,
+      ),
+      isFalse,
+    );
+    expect(
+      (offlineStyle['layers']! as List<Object?>)
+          .cast<Map<String, Object?>>()
+          .any((l) => l['id'] == MapStyleBuilder.sentinel2OverlayLayerId),
+      isFalse,
+    );
+  });
+
+  test('uses #006A65 permanent mangrove color for both Mangrove Extent layers and GmwColors.mangroveExtent', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    const localCatalog = LocalDataCatalog(
+      storageDirectoryPath: '/tmp/offline_packs',
+      pmtilesSourceLayer: 'mangrove_extent',
+      basemapGeoJson: emptyGeoJson,
+      extentGeoJson: emptyGeoJson,
+      changeGeoJson: emptyGeoJson,
+      alertsGeoJson: emptyGeoJson,
+      totalBytesOnDisk: 1024,
+    );
+
+    final style = jsonDecode(
+      builder.buildStyleJson(localCatalog, container.read(mapStateProvider)),
+    ) as Map<String, Object?>;
+    final layers = (style['layers']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+
+    Map<String, Object?> paintOf(String id) =>
+        layers.firstWhere((l) => l['id'] == id)['paint']!
+            as Map<String, Object?>;
+
+    expect(paintOf(MapStyleBuilder.extentFillLayerId)['fill-color'], '#006A65');
+    expect(
+      paintOf(MapStyleBuilder.extentOutlineLayerId)['line-color'],
+      '#006A65',
+    );
+    expect(
+      paintOf(MapStyleBuilder.extent2020FillLayerId)['fill-color'],
+      '#006A65',
+    );
+    expect(
+      paintOf(MapStyleBuilder.extent2020OutlineLayerId)['line-color'],
+      '#006A65',
+    );
+    expect(GmwColors.mangroveExtent, const Color(0xFF006A65));
   });
 }

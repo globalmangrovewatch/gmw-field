@@ -186,7 +186,7 @@ void main() {
     expect(await storage.load(), isNull);
   });
 
-  test('appends newly added tidalMarshes layer last and disabled when restoring older sessions', () {
+  test('appends newly added tidalMarshes and sentinel2Cloudless layers last and disabled when restoring older sessions', () {
     const legacySession = PersistedAppSession(
       activeAoi: _ecuadorAoi,
       basemap: BasemapMode.satellite,
@@ -212,9 +212,57 @@ void main() {
     addTearDown(container.dispose);
 
     final state = container.read(mapStateProvider);
-    expect(state.layerOrder.last, GmwLayerId.tidalMarshes);
+    expect(
+      state.layerOrder[state.layerOrder.length - 2],
+      GmwLayerId.tidalMarshes,
+    );
+    expect(state.layerOrder.last, GmwLayerId.sentinel2Cloudless);
     expect(state.layer(GmwLayerId.tidalMarshes).enabled, isFalse);
+    expect(state.layer(GmwLayerId.sentinel2Cloudless).enabled, isFalse);
+    expect(
+      state.layer(GmwLayerId.sentinel2Cloudless).primaryPeriodValue,
+      '2025',
+    );
   });
+
+  test(
+    'persists and restores sentinel2Cloudless enabled state and selected year',
+    () async {
+      final tempDir = await Directory.systemTemp.createTemp('gmw_s2_session_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final storage = MapSessionStorage(
+        documentsDirectoryProvider: () async => tempDir,
+      );
+
+      final firstContainer = ProviderContainer();
+      addTearDown(firstContainer.dispose);
+      firstContainer.read(mapStateProvider.notifier)
+        ..toggleLayer(GmwLayerId.sentinel2Cloudless)
+        ..setLayerOpacity(GmwLayerId.sentinel2Cloudless, 0.65)
+        ..setLayerPrimaryPeriod(GmwLayerId.sentinel2Cloudless, '2018');
+
+      await storage.save(
+        firstContainer.read(mapStateProvider).toPersistedSession(),
+      );
+      final loaded = await storage.load();
+      expect(loaded, isNotNull);
+
+      final secondContainer = ProviderContainer(
+        overrides: [initialAppSessionProvider.overrideWithValue(loaded)],
+      );
+      addTearDown(secondContainer.dispose);
+      final restored = secondContainer
+          .read(mapStateProvider)
+          .layer(GmwLayerId.sentinel2Cloudless);
+      expect(restored.enabled, isTrue);
+      expect(restored.opacity, closeTo(0.65, 1e-6));
+      expect(restored.primaryPeriodValue, '2018');
+    },
+  );
 
   test('ignores removed mangroveAge2025 and yearsSinceLoss keys in legacy session JSON', () {
     final legacyJson = <String, Object?>{

@@ -663,12 +663,16 @@ class PortolanCatalogService {
     'tidalmarshes': GmwLayerId.tidalMarshes,
     'tidalmarshes2020': GmwLayerId.tidalMarshes,
     'saltmarsh': GmwLayerId.tidalMarshes,
+    'sentinel2cloudless': GmwLayerId.sentinel2Cloudless,
+    's2cloudless': GmwLayerId.sentinel2Cloudless,
+    'eoxcloudless': GmwLayerId.sentinel2Cloudless,
   };
 
   static PortolanTileType defaultTileTypeFor(GmwLayerId id) {
     return switch (id) {
       GmwLayerId.tidalMarshes ||
-      GmwLayerId.monthlyMosaics => PortolanTileType.raster,
+      GmwLayerId.monthlyMosaics ||
+      GmwLayerId.sentinel2Cloudless => PortolanTileType.raster,
       _ => PortolanTileType.vector,
     };
   }

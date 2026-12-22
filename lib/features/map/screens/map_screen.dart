@@ -693,6 +693,16 @@ class _MapAttributionChip extends ConsumerWidget {
         (s) => s.layer(GmwLayerId.monthlyMosaics).enabled,
       ),
     );
+    final sentinel2Enabled = ref.watch(
+      mapStateProvider.select(
+        (s) => s.layer(GmwLayerId.sentinel2Cloudless).enabled,
+      ),
+    );
+    final sentinel2Year = ref.watch(
+      mapStateProvider.select(
+        (s) => s.layer(GmwLayerId.sentinel2Cloudless).primaryPeriodValue,
+      ),
+    );
     final connectivity =
         ref.watch(connectivityStatusProvider).asData?.value ??
         ConnectivityService.initialStatus;
@@ -722,9 +732,17 @@ class _MapAttributionChip extends ConsumerWidget {
         connectivity == ConnectivityStatus.online &&
         mosaicsEnabled &&
         _basemapConfig.hasPlanetTfoApiKey;
-    final shortCredit = showPlanetCredit
-        ? '© Planet Labs PBC · $baseCredit'
-        : baseCredit;
+    final showSentinel2Credit =
+        connectivity == ConnectivityStatus.online &&
+        sentinel2Enabled &&
+        !baseCredit.contains('EOxCloudless');
+    final creditParts = <String>[
+      if (showPlanetCredit) '© Planet Labs PBC',
+      if (showSentinel2Credit)
+        'EOxCloudless ${sentinel2Year ?? BasemapConfig.eoxLatestYear} · Sentinel-2',
+      baseCredit,
+    ];
+    final shortCredit = creditParts.join(' · ');
 
     return Semantics(
       button: true,
@@ -789,7 +807,7 @@ class _MapAttributionChip extends ConsumerWidget {
             ),
             const SizedBox(height: GmwSpacing.gutterSm),
             Text(
-              'Offline Satellite Fallback: EOxCloudless (https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025) · CC BY-NC-SA 4.0.',
+              'EOxCloudless (2018–2025 annual mosaics & offline satellite fallback): https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data) · CC BY-NC-SA 4.0.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: GmwSpacing.gutterSm),

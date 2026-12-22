@@ -539,6 +539,7 @@ void main() {
         GmwLayerId.mangroveExtent2020,
         GmwLayerId.monthlyMosaics,
         GmwLayerId.tidalMarshes,
+        GmwLayerId.sentinel2Cloudless,
       ]) {
         notifier.toggleLayer(id);
       }
@@ -591,6 +592,32 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('10m'), findsNothing);
+
+      // Verify Sentinel-2 Cloudless card appears last with synced Mosaic Year dropdown.
+      expect(find.text('Sentinel-2 Cloudless'), findsOneWidget);
+      expect(
+        find.text('EOX Sentinel-2 Cloudless (10m) · 2018–2025'),
+        findsOneWidget,
+      );
+      expect(find.text('Mosaic Year'), findsOneWidget);
+      final s2DropdownFinder = find.byKey(
+        const Key('stats_s2_cloudless_year_dropdown'),
+      );
+      await tester.ensureVisible(s2DropdownFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(s2DropdownFinder);
+      await tester.pumpAndSettle();
+      await tester.drag(find.text('2023').last, const Offset(0, -250));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2018').last);
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(mapStateProvider)
+            .layer(GmwLayerId.sentinel2Cloudless)
+            .primaryPeriodValue,
+        '2018',
+      );
     },
   );
 

@@ -232,6 +232,7 @@ class OfflinePack {
       GmwLayerId.mangroveChange,
       GmwLayerId.monthlyMosaics,
       GmwLayerId.tidalMarshes,
+      GmwLayerId.sentinel2Cloudless,
     ];
     final nonExtent = downloadedNonExtentLayers;
     for (final id in canonicalOrder) {
@@ -250,6 +251,7 @@ class OfflinePack {
       GmwLayerId.deforestationAlerts => 'Alerts',
       GmwLayerId.monthlyMosaics => 'Mosaics',
       GmwLayerId.tidalMarshes => 'Tidal Marshes',
+      GmwLayerId.sentinel2Cloudless => 'Sentinel-2',
     };
   }
 

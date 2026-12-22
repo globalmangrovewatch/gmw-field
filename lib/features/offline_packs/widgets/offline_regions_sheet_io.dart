@@ -786,6 +786,8 @@ class _DialogLayerCheckboxRow extends StatelessWidget {
             : isRemoteCatalog
             ? (layerId == GmwLayerId.monthlyMosaics
                   ? 'Online streaming only (Planet TFO)'
+                  : layerId == GmwLayerId.sentinel2Cloudless
+                  ? 'Online streaming only (EOX Sentinel-2)'
                   : 'Not yet in S3 catalog')
             : 'Local fixture',
         style: theme.textTheme.labelSmall?.copyWith(
@@ -1522,6 +1524,8 @@ class _CountryLayersChecklist extends StatelessWidget {
                 } else if (!canToggle && isRemoteCatalog) {
                   statusText = id == GmwLayerId.monthlyMosaics
                       ? 'Online streaming only (Planet TFO)'
+                      : id == GmwLayerId.sentinel2Cloudless
+                      ? 'Online streaming only (EOX Sentinel-2)'
                       : 'Not yet in S3 catalog';
                   statusColor = scheme.onSurfaceVariant;
                   trailingText = '—';

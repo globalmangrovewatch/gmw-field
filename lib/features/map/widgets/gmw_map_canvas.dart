@@ -61,6 +61,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   String? _loadedAlertsStart;
   String? _loadedAlertsEnd;
   String? _loadedMosaicsPeriod;
+  String? _loadedSentinel2Period;
   int _loadedPlanetMosaicsCount = 0;
   String? _loadedCatalogUrl;
   ConnectivityStatus _loadedConnectivity = ConnectivityService.initialStatus;
@@ -102,6 +103,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         .secondaryPeriodValue;
     _loadedMosaicsPeriod = initialState
         .layer(GmwLayerId.monthlyMosaics)
+        .primaryPeriodValue;
+    _loadedSentinel2Period = initialState
+        .layer(GmwLayerId.sentinel2Cloudless)
         .primaryPeriodValue;
     _loadedPlanetMosaicsCount = planetMosaics.length;
     _loadedCatalogUrl = portolan?.catalogUrl;
@@ -166,6 +170,9 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     final mosaicsPeriod = mapState
         .layer(GmwLayerId.monthlyMosaics)
         .primaryPeriodValue;
+    final sentinel2Period = mapState
+        .layer(GmwLayerId.sentinel2Cloudless)
+        .primaryPeriodValue;
     final needsStyleReload =
         forceReload ||
         mapState.basemap != _loadedBasemap ||
@@ -176,6 +183,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         alertsStart != _loadedAlertsStart ||
         alertsEnd != _loadedAlertsEnd ||
         mosaicsPeriod != _loadedMosaicsPeriod ||
+        sentinel2Period != _loadedSentinel2Period ||
         planetMosaics.length != _loadedPlanetMosaicsCount ||
         portolan?.catalogUrl != _loadedCatalogUrl ||
         connectivity != _loadedConnectivity ||
@@ -191,6 +199,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _loadedAlertsStart = alertsStart;
         _loadedAlertsEnd = alertsEnd;
         _loadedMosaicsPeriod = mosaicsPeriod;
+        _loadedSentinel2Period = sentinel2Period;
         _loadedPlanetMosaicsCount = planetMosaics.length;
         _loadedCatalogUrl = portolan?.catalogUrl;
         _loadedConnectivity = connectivity;
@@ -555,6 +564,14 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         config: anim.isActive
             ? tidalMarshes.copyWith(enabled: false)
             : tidalMarshes,
+        fillMultiplier: 1.0,
+      );
+
+      final sentinel2 = state.layer(GmwLayerId.sentinel2Cloudless);
+      _updateLayerOpacity(
+        style: style,
+        layerId: MapStyleBuilder.sentinel2OverlayLayerId,
+        config: anim.isActive ? sentinel2.copyWith(enabled: false) : sentinel2,
         fillMultiplier: 1.0,
       );
     });

@@ -251,7 +251,9 @@ class _LayerStatCard extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: GmwColors.mangroveExtent,
                 borderRadius: BorderRadius.circular(GmwRadii.full),
-                border: Border.all(color: scheme.primary),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.4),
+                ),
               ),
             ),
           ],
@@ -308,7 +310,67 @@ class _LayerStatCard extends ConsumerWidget {
           ],
         ),
       ),
+      GmwLayerId.sentinel2Cloudless => _Sentinel2CloudlessStatCard(
+        config: config,
+      ),
     };
+  }
+}
+
+class _Sentinel2CloudlessStatCard extends ConsumerWidget {
+  const _Sentinel2CloudlessStatCard({required this.config});
+
+  final MapLayerConfig config;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final notifier = ref.read(mapStateProvider.notifier);
+    final periods = config.availablePrimaryPeriods;
+    final currentPeriod = periods.contains(config.primaryPeriodValue)
+        ? config.primaryPeriodValue!
+        : (periods.isNotEmpty ? periods.first : '');
+
+    return Container(
+      padding: const EdgeInsets.all(GmwSpacing.gutterLg),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(GmwRadii.lg),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(config.title, style: theme.textTheme.titleMedium),
+              Text(
+                config.subtitle,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          if (periods.isNotEmpty) ...[
+            const SizedBox(height: GmwSpacing.gutterMd),
+            GmwSinglePeriodSelector(
+              dropdownKey: const Key('stats_s2_cloudless_year_dropdown'),
+              label: config.primaryPeriodTitle ?? 'Mosaic Year',
+              value: currentPeriod,
+              items: periods,
+              stacked: true,
+              onChanged: (next) => notifier.setLayerPrimaryPeriod(
+                GmwLayerId.sentinel2Cloudless,
+                next,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -936,7 +998,9 @@ class _ExtentStatCard extends ConsumerWidget {
                           extentValue,
                           maxLines: 1,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: GmwColors.mangroveExtent,
+                            color: theme.brightness == Brightness.dark
+                                ? scheme.primary
+                                : GmwColors.mangroveExtent,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),

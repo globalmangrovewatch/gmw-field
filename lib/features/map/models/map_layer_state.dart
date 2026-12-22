@@ -13,6 +13,7 @@ enum GmwLayerId {
   deforestationAlerts,
   monthlyMosaics,
   tidalMarshes,
+  sentinel2Cloudless,
 }
 
 /// Active tab inside the draggable bottom sheet.

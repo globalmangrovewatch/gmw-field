@@ -45,6 +45,7 @@ class MapStyleBuilder {
   static const String alertsSourceId = 'gmw_alerts';
   static const String mosaicsSourceId = 'gmw_mosaics';
   static const String tidalMarshesSourceId = 'gmw_tidal_marshes';
+  static const String sentinel2SourceId = 'gmw_s2_cloudless';
   static const String userLocationSourceId = 'gmw_user_location';
 
   static const String extentFillLayerId = 'gmw-extent-fill';
@@ -55,6 +56,7 @@ class MapStyleBuilder {
   static const String alertsCircleLayerId = 'gmw-alerts-circle';
   static const String mosaicsOverlayLayerId = 'gmw-mosaics-overlay';
   static const String tidalMarshesLayerId = 'gmw-tidal-marshes-raster';
+  static const String sentinel2OverlayLayerId = 'gmw-s2-cloudless-overlay';
   static const String animStableFillLayerId = 'gmw-anim-stable-fill';
   static const String animChangeFillLayerId = 'gmw-anim-change-fill';
 
@@ -362,6 +364,7 @@ class MapStyleBuilder {
     final alertsSrc = resolveSource(GmwLayerId.deforestationAlerts);
     final mosaicsSrc = resolveSource(GmwLayerId.monthlyMosaics);
     final tidalMarshesSrc = resolveSource(GmwLayerId.tidalMarshes);
+    final sentinel2Src = resolveSource(GmwLayerId.sentinel2Cloudless);
 
     final sources = <String, Object?>{
       basemapSourceId: {
@@ -429,6 +432,21 @@ class MapStyleBuilder {
     }
     if (tidalMarshesSrc.isPmTiles) {
       sources[tidalMarshesSourceId] = tidalMarshesSrc.toMapLibreSource();
+    }
+    if (sentinel2Src.isPmTiles) {
+      sources[sentinel2SourceId] = sentinel2Src.toMapLibreSource();
+    } else if (connectivity == ConnectivityStatus.online) {
+      final selectedYear =
+          int.tryParse(
+            state.layer(GmwLayerId.sentinel2Cloudless).primaryPeriodValue ?? '',
+          ) ??
+          BasemapConfig.eoxLatestYear;
+      sources[sentinel2SourceId] = {
+        'type': 'raster',
+        'tiles': [BasemapConfig.eoxSatelliteTileUrl(selectedYear)],
+        'tileSize': 256,
+        'maxzoom': 14,
+      };
     }
     String? stableSourceLayer;
     if (connectivity == ConnectivityStatus.online) {
@@ -609,7 +627,7 @@ class MapStyleBuilder {
               'source': extentSourceId,
               'layout': {'visibility': visibility},
               'paint': {
-                'fill-color': '#00C5BD',
+                'fill-color': '#006A65',
                 'fill-opacity': _roundOpacity(config.opacity),
               },
             };
@@ -619,7 +637,7 @@ class MapStyleBuilder {
               'source': extentSourceId,
               'layout': {'visibility': visibility},
               'paint': {
-                'line-color': '#00C5BD',
+                'line-color': '#006A65',
                 'line-width': 1.8,
                 'line-opacity': _roundOpacity(config.opacity),
               },
@@ -651,7 +669,7 @@ class MapStyleBuilder {
               'source': srcId,
               'layout': {'visibility': visibility},
               'paint': {
-                'fill-color': '#00C5BD',
+                'fill-color': '#006A65',
                 'fill-opacity': _roundOpacity(config.opacity),
               },
             };
@@ -899,6 +917,18 @@ class MapStyleBuilder {
                 hueRotate: 120.0,
                 saturation: 0.35,
                 brightnessMax: 0.85,
+              ),
+            );
+          }
+
+        case GmwLayerId.sentinel2Cloudless:
+          if (sources.containsKey(sentinel2SourceId)) {
+            layers.add(
+              _rasterLayer(
+                id: sentinel2OverlayLayerId,
+                sourceId: sentinel2SourceId,
+                visibility: visibility,
+                opacity: config.opacity,
               ),
             );
           }

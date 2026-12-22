@@ -859,6 +859,7 @@ class OfflinePackManager {
       GmwLayerId.deforestationAlerts => 'Mangrove Disturbance Alerts',
       GmwLayerId.monthlyMosaics => 'Monthly Satellite Mosaics',
       GmwLayerId.tidalMarshes => 'Tidal Marshes',
+      GmwLayerId.sentinel2Cloudless => 'Sentinel-2 Cloudless',
     };
   }
 
