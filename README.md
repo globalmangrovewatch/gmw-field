@@ -2,10 +2,11 @@
 
 # Global Mangrove Watch Field (`gmw-field`)
 
-Cross-platform (Android & iOS) offline-first mobile application for [Global Mangrove Watch](https://www.globalmangrovewatch.org/), bringing mangrove extent, habitat change, disturbance alerts, and country statistics to field practitioners — even in **Airplane Mode**.
+Cross-platform (**Android, iOS & Web**) offline-first field application for [Global Mangrove Watch](https://www.globalmangrovewatch.org/), bringing mangrove extent, habitat change, time-series change animation, disturbance alerts, and global country statistics to field practitioners — even in **Airplane Mode**.
 
-[![Flutter](https://img.shields.io/badge/Flutter-Android%20%26%20iOS-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
-[![MapLibre](https://img.shields.io/badge/MapLibre-Native%20FFI-396CB2)](https://maplibre.org/)
+[![Live Web App](https://img.shields.io/badge/Web%20App-GitHub%20Pages-00C5BD?logo=githubpages&logoColor=white)](https://globalmangrovewatch.github.io/gmw-field/)
+[![Flutter](https://img.shields.io/badge/Flutter-Android%20%7C%20iOS%20%7C%20Web-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
+[![MapLibre](https://img.shields.io/badge/MapLibre-Native%20%26%20GL%20JS-396CB2)](https://maplibre.org/)
 [![Portolan SDI](https://img.shields.io/badge/Portolan%20SDI-v0.3.0-006A65)](https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-679C42.svg)](LICENSE)
 
@@ -26,35 +27,36 @@ Cross-platform (Android & iOS) offline-first mobile application for [Global Mang
 
 ## Key Features
 
-- **Offline-First Geospatial Map (`maplibre`):** Full-screen MapLibre Native canvas with strictly separated basemap and GMW overlay layers, pinch-to-zoom, GPS locate-me, drag-and-drop layer reordering, true `0–100%` opacity sliders, and full session state persistence (active country, camera viewport/bbox, basemap, sheet tab, layer order, toggles, opacities, and date/year selections).
-- **41-Year Mangrove Extent Time Series (1985–2025):** Inspect annual 30m mangrove extent (`GMW v4.1.12`) and high-resolution 10m 2020 baseline (`GMW v4.0.23`), streaming online or cached per year offline.
-- **Deforestation / Disturbance Alerts:** Color-coded 5-class detection-age visualization (`>24m`, `12–24m`, `6–12m`, `3–6m`, `<3m`) with dynamic Start/End date filtering driven by live STAC temporal metadata.
-- **Country Statistics (`Stats` Tab):** Instant offline queries from a pre-computed SQLite database (`gmw_stats.sqlite`) showing annual Mangrove Extent with 95% confidence intervals, Mangrove Net Change (gross gain & gross loss for any start/end year pair), and a dynamic multi-colored monthly Alerts time-series chart.
-- **Deduplicated Country Offline Packs (`Offline` Tab):** Download countries directly from global cloud PMTiles via client-side HTTP `Range` extraction into compact local `.pmtiles` archives. Manage datasets in place with collapsible country cards, a 41-year extent grid (`'85`–`'25`), and batched **Update Offline Data** downloads and deletions.
+- **Offline-First Geospatial Map (`maplibre`):** Full-screen MapLibre canvas with strictly separated basemaps (Protomaps Light & Dark vector PMTiles, EOxCloudless 2025 / optional Mapbox Satellite) and GMW overlay layers, live rotating North Arrow, GPS locate-me, drag-and-drop layer reordering, `0–100%` opacity sliders, responsive desktop sidebar / mobile bottom sheet, and full session persistence.
+- **41-Year Mangrove Extent & Global Tidal Marshes:** Inspect annual 30m mangrove extent (`GMW v4.1.12`, 1985–2025), high-resolution 10m 2020 baseline (`GMW v4.0.23`), and 10m Global Tidal Marshes (2020), streaming online or cached offline.
+- **GPU-Driven Change Animation ("Change since `<startYear>`"):** Smooth, zero-flicker time-series playback of persistent mangroves (`gmw-v4112-stable`) alongside gained and lost mangroves (`gmw-v4112-change` 41-year bitmask) with an interactive floating timeline slider, `1×`/`2×` playback speed, and recency color ramps.
+- **Mangrove Disturbance Alerts:** Color-coded 5-class detection-age visualization (`>24m`, `12–24m`, `6–12m`, `3–6m`, `<3m`) with dynamic Start/End date filtering driven by live STAC temporal metadata.
+- **Global Country Statistics (`Stats` Tab):** Instant offline queries from a bundled global SQLite database (`gmw_stats.sqlite`, running natively on mobile and via `sqlite3.wasm` on Web) showing live screen-center coordinates, annual Mangrove Extent with 95% confidence intervals, Mangrove Net Change (Net Change, Net Change %, Gross Gain/Loss, and a diverging annual bar + cumulative Net result chart), and a dynamic multi-colored monthly Alerts chart.
+- **Deduplicated Country Offline Packs (`Download` Tab on Mobile):** Download countries directly from global cloud PMTiles via client-side HTTP `Range` extraction into compact local `.pmtiles` archives, including optional offline Satellite (`Low resolution` / `High resolution`) and Protomaps vector basemaps, a 41-year extent grid (`'85`–`'25`), and batched updates/deletions.
 
 ---
 
 ## Serverless Backend: Portolan SDI (v0.3.0)
 
-This application relies on a completely **serverless spatial data backend** built on **Portolan SDI (spec v0.3.0)** hosted on static object storage (Amazon S3) — with no tile servers, no proprietary mapping API keys, and no per-load tile fees:
+This application relies on a completely **serverless spatial data backend** built on **Portolan SDI (spec v0.3.0)** hosted on static object storage (Amazon S3) — with no tile servers and no per-load tile fees:
 
 > **Live Portolan SDI Catalog:**  
 > https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json
 
-- **STAC Discovery:** Reads the root `catalog.json` (`https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json`) and child collections/items to dynamically discover available layers, vector `source-layer` names, temporal extents, and update timestamps.
-- **Global PMTiles Streaming & Extraction:** Global vector/raster `.pmtiles` archives on S3 are streamed directly into MapLibre online (`pmtiles://https://...`) and subsetted client-side by country bounding box over coalesced HTTP `Range` requests for offline storage (`pmtiles://file:///...`).
-- **Pre-Computed Stats Database:** Country-level extent, net change, and monthly alert aggregations are pre-computed from canonical GMW datasets into a compact SQLite database (`assets/sample_data/gmw_stats.sqlite`, generated by [tool/build_gmw_stats_db.py](tool/build_gmw_stats_db.py)) and synced from Portolan SDI so all charts and stats render sub-millisecond offline.
+- **STAC Discovery:** Reads the root `catalog.json` and child collections/styles (`styles/default.json`) to dynamically discover vector/raster `.pmtiles` URLs, `source-layer` names, Protomaps basemaps, temporal extents, and update timestamps.
+- **Global PMTiles Streaming & Extraction:** Global vector/raster `.pmtiles` archives on S3 stream directly into MapLibre online (`pmtiles://https://...`) and subset client-side by country bounding box over coalesced HTTP `Range` requests for offline storage (`pmtiles://file:///...`).
+- **Pre-Computed Global Stats Database:** Country-level extent, net change, and monthly alert aggregations for all GMW v4.1.12 countries are pre-computed into a compact bundled SQLite database (`assets/sample_data/gmw_stats.sqlite`, built by [tool/build_gmw_stats_db.py](tool/build_gmw_stats_db.py)) so all charts and stats render sub-millisecond offline and in the browser.
 
-See [docs/PORTOLAN_S3_CONTRACT.md](docs/PORTOLAN_S3_CONTRACT.md) for the catalog layout and asset contract.
+See [docs/PORTOLAN_S3_CONTRACT.md](docs/PORTOLAN_S3_CONTRACT.md) for the catalog layout and SQLite schema, and [docs/SESSION_HANDOFF.md](docs/SESSION_HANDOFF.md) for current engineering context.
 
 ---
 
 ## Tech Stack
 
 - **Framework:** Flutter (stable) & Dart (null-safe, strict lints)
-- **Mapping:** [`maplibre`](https://pub.dev/packages/maplibre) (`^0.4.1`, MapLibre Native FFI — no Mapbox SDKs or API keys)
+- **Mapping:** [`maplibre`](https://pub.dev/packages/maplibre) (`^0.4.1`, MapLibre Native FFI on mobile + MapLibre GL JS + `pmtiles` on Web)
 - **State Management:** Riverpod (`flutter_riverpod`)
-- **Offline Storage:** Local `.pmtiles` v3 archives via custom Dart PMTiles extractor, `sqlite3` for pre-computed stats, atomic JSON for session state (`path_provider`)
+- **Offline Storage:** Pure-Dart `.pmtiles` v3 reader/writer/extractor, `sqlite3` / `sqlite3.wasm` for pre-computed stats, atomic JSON / `localStorage` for session state
 - **Location:** `geolocator`
 - **Design System:** Material 3 outdoor-readable tokens in [DESIGN.md](DESIGN.md)
 
@@ -62,18 +64,23 @@ See [docs/PORTOLAN_S3_CONTRACT.md](docs/PORTOLAN_S3_CONTRACT.md) for the catalog
 
 ```text
 lib/
-├── core/                  # Theme tokens (DESIGN.md), AOI definitions, connectivity helpers
+├── core/                  # Theme tokens (DESIGN.md), BasemapConfig, AOI models, connectivity helpers
 ├── features/
-│   ├── map/               # MapLibre canvas, style builder, session persistence, Layers & Stats sheets
-│   ├── offline_packs/     # Country pack manager, PMTiles v3 reader/writer/extractor, Offline sheet
+│   ├── map/               # MapLibre canvas, style & animation builder, Layers & Stats panels, Timeline Bar
+│   ├── mosaics/           # Planet Tropical Forest Observatory monthly mosaic discovery
+│   ├── offline_packs/     # Country pack manager, PMTiles v3 reader/writer/extractor, Download sheet
 │   ├── portolan/          # Portolan SDI v0.3.0 STAC catalog discovery & caching
-│   └── stats/             # Offline SQLite reader & AOI statistics models
+│   └── stats/             # Offline SQLite reader (native + wasm) & AOI statistics models
 assets/
 ├── fonts/                 # Open Sans & Space Mono
-└── sample_data/           # Bundled gmw_stats.sqlite, offline GeoJSON fallbacks, Portolan fixture
+├── icons/                 # Branded GMW 8-dot teal master icon
+└── sample_data/           # Bundled global gmw_stats.sqlite, offline GeoJSON fallbacks, Portolan fixture
 tool/
-└── build_gmw_stats_db.py  # DuckDB/Python builder for gmw_stats.sqlite
+├── build_gmw_stats_db.py  # DuckDB/Python builder for global gmw_stats.sqlite
+└── generate_app_icons.py  # Android, iOS & Web icon generator
 test/                      # Unit & widget tests
+.github/workflows/
+└── deploy_web.yml         # Automated Flutter Web build & GitHub Pages deployment
 ```
 
 ---
@@ -91,13 +98,23 @@ flutter pub get
 flutter run
 ```
 
-### Build a Standalone Android Release APK
+To enable optional Mapbox online satellite and Planet Tropical Forest Observatory monthly mosaics locally, copy [env.example.json](env.example.json) to `env.local.json` (git-ignored) and pass:
 ```bash
+flutter run --dart-define-from-file=env.local.json
+```
+
+### Build Android APK or Flutter Web
+```bash
+# Keyless public Android APK
 flutter build apk --release
+
+# Flutter Web (GitHub Pages)
+flutter build web --release --base-href "/gmw-field/"
 ```
 
 ### Run Static Analysis & Tests
 ```bash
+dart format lib test
 dart analyze --fatal-infos
 flutter test
 ```

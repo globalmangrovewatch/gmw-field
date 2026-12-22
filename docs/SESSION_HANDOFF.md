@@ -1,53 +1,90 @@
-# Global Mangrove Watch Mobile — Session Handoff
+# Global Mangrove Watch Field (`gmw-field`) — Session Handoff
 
-**Last updated:** 2026-12-17 02:19 CET
+**Last updated:** 2026-12-22
 **Workspace:** `/home/lammert/Dev/gmw-mobile`
-**Status:** Live AWS S3 Portolan SDI v0.3.0 streaming + real 7-country GMW v4.1.12 SQLite stats (extent, gross gain/loss/net change, and monthly disturbance alerts) complete and verified on Android Emulator.
+**Branch / HEAD:** `main` at `f70e95f` (clean working tree; `env.local.json` untracked/local)
+**Live Web App:** `https://globalmangrovewatch.github.io/gmw-field/`
+**Live Portolan SDI Catalog:** `https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json`
 
 ---
 
-## Completed Milestones
+## 1. Current App Architecture & Features
 
-### Live AWS S3 Portolan SDI v0.3.0 Integration
-- Default catalog URL: `https://gmw-portolan-sdi.s3.us-west-2.amazonaws.com/PortolanData/catalog.json`
-- **Live Global Vector PMTiles Streaming:**
-  - `gmw-v4112` (30m Mangrove Extent, all 41 annual archives `1985–2025`): live year switching works online even when a local 2025 offline pack exists on disk; falls back cleanly to local packs in Airplane Mode.
-  - `gmw-v4023-2020` (10m Mangrove Extent 2020).
-  - `gmw-disturbance-alerts` (Sentinel-2 disturbance alerts): styled via `months_since_alert` 5-bucket color ramp, live map filtering by selected Start Date → End Date, dynamic min/max months from STAC `extent.temporal.interval` (`Jan 2019 – Oct 2026`, offline fallback `Jan 2020 – Oct 2026`), **Start Date / End Date** pickers preventing `End Date < Start Date`.
-- **Separated Online Basemap:** Free, zero-API-key raster basemaps (ESRI World Imagery, CARTO Positron, CARTO Dark Matter) rendered strictly below GMW overlays when online and omitted completely in Airplane Mode.
-- **On-Device HTTP `Range` PMTiles Bbox Extraction:** Verified extracting compact local `.pmtiles` archives (`z2–z12`) directly from global S3 archives and rendering completely offline in Airplane Mode.
+### Platforms & Build Parity
+- **Android, iOS & Flutter Web** from a single Riverpod (`flutter_riverpod`) + `maplibre: ^0.4.1` codebase using `package:material_ui/material_ui.dart` and `DESIGN.md` tokens.
+- **Responsive Layout (`lib/features/map/screens/map_screen.dart`):**
+  - Narrow/mobile (`< 768 px`): floating top search bar + clipped `DraggableScrollableSheet` (`Layers | Stats | Download`).
+  - Wide/desktop (`>= 768 px`): full-bleed map + collapsible `396 px` left sidebar (`Layers | Stats`; `Download` tab and Online/Offline pill hidden on Web).
+- **Web Platform Abstractions:** Conditional `*_io.dart` / `*_web.dart` implementations with zero `dart:io` in web bundles — `sqlite3.wasm` (`InMemoryFileSystem`) runs `assets/sample_data/gmw_stats.sqlite` client-side in browsers, `window.localStorage` persists sessions, and `web/index.html` registers `pmtiles.Protocol()` with MapLibre GL JS.
+- **Branded App Icons (`tool/generate_app_icons.py`):** White 8-dot GMW mark on Mangrove Extent teal (`#00C5BD`) exported for Android (adaptive + legacy mipmaps), iOS (`AppIcon.appiconset`), and Web (`favicon.png` + `web/icons/`).
 
-### Real GMW v4.1.12 SQLite Stats (`assets/sample_data/gmw_stats.sqlite`, 684 KB)
-- Built via `tool/build_gmw_stats_db.py` (`uv run --with duckdb python3 tool/build_gmw_stats_db.py`) for 7 countries (**Bangladesh, Ecuador, Guinea-Bissau, Indonesia, Mozambique, Senegal, Thailand**; no protected areas):
-  - **287 extent rows** (all 41 years `1985–2025` + `lower95_ha` / `upper95_ha` 95% CI + `%` delta vs 1985).
-  - **5,733 net-change rows** (gross gain, gross loss, net change + 95% CI; automatically fixes the upstream 1-column left shift detected on row `1985` across GMW v4.1.12 change files, omitting the single dropped `(1985, 1986)` pair).
-  - **566 monthly alert rows** (`alert_monthly_counts`) computed via DuckDB Spatial from `gmw_disturbance_alerts.parquet` × `gmw_openstreetmap_country_boundaries_20260728.gpkg`, powering dynamic Start Date → End Date SQL aggregation in `Stats`.
-- `RegionOverviewPanel` always shows **Mangrove Extent (30m)** (with 95% CI + inline Year picker) and **Mangrove Net Change** (with Gross Gain/Loss + inline Start→End pickers) whenever SQLite stats exist, plus formatted **Alerts by Detection Age** (`60,038` in Bangladesh, `136,413` in Indonesia, etc.).
-- `GmwStatsDatabase` auto-upgrades older cached on-disk DBs (`bundledDbUpdatedAt = '2026-12-17T02:00:00Z'`).
+### Active Layer Stack (6 User-Facing Layers, Default Opacity 100%)
+Harmonized titles and subtitles shared verbatim across **Layers** and **Stats** sheets:
+1. **Mangrove Disturbance Alerts** (`deforestationAlerts`, ON by default) — `GMW Alerts 2019 - <Mmm-YYYY> (20m)` (dynamically updated from STAC temporal bounds, e.g. `GMW Alerts 2019 - Oct-2026 (20m)`), 5-class age ramp + Start/End Date pickers.
+2. **Mangrove Extent** (`mangroveExtent`, ON by default) — `GMW v4.1.12 1985 - 2025 (30m)`, 41 annual archives (`1985–2025`), `#00C5BD`.
+3. **Mangrove Extent 2020** (`mangroveExtent2020`, OFF) — `GMW v4.0.23 2020 (10m)`, teal legend pill swatch in Stats.
+4. **Mangrove Net Change** (`mangroveChange`, OFF) — `GMW v4.1.12 1985 - 2025 (30m)`, global 41-year bitmask PMTiles (`gmw-v4112-change`), Gain `#A6CB10` / Loss `#EB6240`, Start/End Year pickers.
+5. **Monthly Satellite Mosaics** (`monthlyMosaics`, OFF; hidden on Web without key) — `Planet TFO (4.77m) · © Planet Labs PBC`, dynamic monthly list from Planet Tropical Forest Observatory API.
+6. **Tidal Marshes** (`tidalMarshes`, OFF, last by default) — `Global Tidal Marshes 2020 (10m)`, raster PMTiles hue-rotated to Ocean Blue (`#12689B`), Ocean Blue legend pill swatch in Stats.
 
-### Verification
-- `dart analyze --fatal-infos`: **0 issues**.
-- `flutter test`: **18/18 tests passing**.
-- Visually verified on `Pixel_10_Pro` Android Emulator (online S3 streaming, live `1985` vs `2025` extent switching, live HTTP `Range` bbox extraction, Airplane Mode offline playback, and real Bangladesh/Indonesia SQLite stats & alert counts).
+*(Note: Static `mangroveAge2025` and `yearsSinceLoss` layers were removed now that Change Animation supersedes them; legacy persisted JSON caches skip unknown layer IDs cleanly on upgrade.)*
+
+### GPU-Driven Change Animation ("Change since `<startYear>`")
+- Powered by `gmw-v4112-stable` (internal persistent-mangrove backdrop discovered via Portolan STAC `stableMangrovesAsset`, never shown as a separate layer toggle) + `gmw-v4112-change` (41-year bitmask).
+- Triggered by **Animate Change** inside Mangrove Net Change cards (both Layers & Stats).
+- Zero-reload GPU frame updates via `StyleController.batch()` mutating `filter` and `color` expressions in place (`1×` / `2×` speed, scrubber, Play/Pause, close).
+- Disables all other map overlays while playing and restores them on close.
+- On mobile portrait, collapses the clipped bottom sheet to its peek height and restores its prior height on close.
+
+### Basemaps & Secrets (`env.local.json`)
+- **Light & Dark:** Self-hosted Protomaps vector PMTiles (`protomaps-basemap-z13` on S3, white/black styles), zero API keys, works online & offline.
+- **Satellite (Online):** Mapbox `satellite-streets-v12` when `MAPBOX_ACCESS_TOKEN` is passed via `--dart-define-from-file=env.local.json`; falls back to **EOxCloudless 2025** when absent.
+- **Satellite (Offline):** EOxCloudless 2025 tiles downloaded into local raster `.pmtiles` (`Low resolution` = `z2–z10`, `High resolution` = `z2–z12`) strictly separated from GMW overlay `.pmtiles`.
+- **Web builds:** Default to Protomaps Light with zero API keys baked in.
+- **NEVER commit `env.local.json`** (listed in `.gitignore`; template in `env.example.json`).
+
+### Stats Tab (`lib/features/map/widgets/region_overview_panel.dart`)
+- Backed by global `assets/sample_data/gmw_stats.sqlite` (11 MB, all GMW v4.1.12 countries; built by `tool/build_gmw_stats_db.py`).
+- Header shows live map-center coordinates (`mapCenterProvider`) + copy button (no duplicate country name).
+- **Mangrove Extent:** Side-by-side Year selector + `#00C5BD` area box + subtle `95% CI min` / `95% CI max` boxes.
+- **Mangrove Net Change:** Start/End Year pickers + `Net Change` & `Net Change %` boxes + `Gross Gain` / `Gross Loss` boxes + diverging bar & cumulative Net result line chart (tight dynamic y-axis, `ha` top-right, `Gain · Loss · Net result` legend below chart and above **Animate Change**).
+- **Mangrove Disturbance Alerts:** Start/End Date pickers + `Number of Alerts` box + multi-colored monthly time-series chart with tight dynamic y-axis.
 
 ---
 
-## Quick Restart Commands
+## 2. Important Repo & Tooling Notes
+
+- **SHA-256 Git Repository:** `globalmangrovewatch/gmw-field` uses Git's SHA-256 object format. Because `actions/checkout@v4` does not support SHA-256 repos, `.github/workflows/deploy_web.yml` uses a native `git clone` step instead.
+- **Vector Tiling Preference:** For future Portolan data-pipeline prompts, prefer **Tylertoo** over Tippecanoe.
+- **Legacy `PortolanData/stats/` on S3:** Deleted from S3; `gmw_stats.sqlite` is bundled directly in the app (`assets/sample_data/gmw_stats.sqlite`).
+- **Verification baseline:** `dart format lib test`, `dart analyze --fatal-infos` (**0 issues**), `flutter test` (**52/52 passing**).
+
+---
+
+## 3. Quick Restart Commands
 
 ```bash
-# 1. Start Android Emulator
-/home/lammert/Android/Sdk/emulator/emulator -avd Pixel_10_Pro -no-snapshot-save
+# Static analysis & full test suite
+dart format lib test && dart analyze --fatal-infos && flutter test
 
-# 2. Ensure WiFi is connected & launch app
-export PATH="/home/lammert/Android/Sdk/platform-tools:$PATH"
-adb shell cmd wifi connect-network AndroidWifi open
-flutter run -d emulator-5554
+# Android Emulator (Pixel_10_Pro)
+/home/lammert/Android/Sdk/emulator/emulator -avd Pixel_10_Pro -no-snapshot-save
+flutter run -d emulator-5554 --dart-define-from-file=env.local.json
+
+# Build & install release APK to connected phone (with local API keys)
+flutter build apk --release --dart-define-from-file=env.local.json
+~/Android/Sdk/platform-tools/adb install -r build/app/outputs/flutter-apk/app-release.apk
+
+# Build keyless public APK (safe for public GitHub Releases)
+flutter build apk --release
+
+# Build & preview Flutter Web locally
+flutter build web --release --base-href "/gmw-field/"
 ```
 
 ---
 
-## Next Steps
-1. Finish reviewing any remaining **Layers** / **Stats** / **Offline** UX items.
-2. Upload `assets/sample_data/gmw_stats.sqlite` + `stats/collection.json` to S3 (`PortolanData/stats/`) and link in `PortolanData/catalog.json` for over-the-air stats sync.
-3. Add `.pmtiles` visual assets for `gmw-v4112-mangrove-age-2025`, `gmw-v4112-years-since-mangrove-loss-2025` (and optionally `global-tidal-marshes-2020`) when ready.
-4. Phase 3: GMW SSO OAuth 2.0 / OIDC PKCE (`lib/features/auth/`) and iOS CI build parity.
+## 4. Open / Next Steps
+1. **Serverless Tile Proxy (optional):** Put Planet TFO (and optionally Mapbox) behind a small Cloudflare Worker or AWS Lambda proxy so public APKs and the GitHub Pages web app can display Monthly Satellite Mosaics without shipping raw API keys in client binaries.
+2. **Public GitHub Release:** Tag a release (`v0.1.0`) with a keyless APK (or keyed APK once behind a proxy).
+3. **Phase 3 Auth & iOS CI:** GMW SSO OAuth 2.0 / OIDC PKCE (`lib/features/auth/`) and macOS CI workflow for iOS builds.
