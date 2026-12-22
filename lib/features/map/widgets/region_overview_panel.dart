@@ -249,7 +249,7 @@ class _LayerStatCard extends ConsumerWidget {
               width: 24,
               height: 12,
               decoration: BoxDecoration(
-                color: GmwColors.mangroveExtent,
+                color: GmwColors.mangroveExtent2020,
                 borderRadius: BorderRadius.circular(GmwRadii.full),
                 border: Border.all(
                   color: scheme.outlineVariant.withValues(alpha: 0.4),
@@ -300,7 +300,7 @@ class _LayerStatCard extends ConsumerWidget {
               width: 24,
               height: 12,
               decoration: BoxDecoration(
-                color: GmwColors.brandOcean,
+                color: GmwColors.tidalMarsh,
                 borderRadius: BorderRadius.circular(GmwRadii.full),
                 border: Border.all(
                   color: scheme.outlineVariant.withValues(alpha: 0.4),

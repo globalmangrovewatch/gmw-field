@@ -422,7 +422,7 @@ class _LayerLegend extends StatelessWidget {
       GmwLayerId.mangroveExtent2020 => Row(
         children: [
           _pillSwatch(
-            color: GmwColors.mangroveExtent,
+            color: GmwColors.mangroveExtent2020,
             borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),
@@ -514,7 +514,7 @@ class _LayerLegend extends StatelessWidget {
       GmwLayerId.tidalMarshes => Row(
         children: [
           _pillSwatch(
-            color: GmwColors.brandOcean,
+            color: GmwColors.tidalMarsh,
             borderColor: scheme.outlineVariant.withValues(alpha: 0.4),
           ),
           const SizedBox(width: GmwSpacing.gutterSm),

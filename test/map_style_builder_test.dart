@@ -771,7 +771,10 @@ void main() {
     expect(marshLayer['type'], 'raster');
     final marshPaint = marshLayer['paint']! as Map<String, Object?>;
     expect(marshPaint['raster-resampling'], 'nearest');
-    expect(marshPaint['raster-hue-rotate'], 120.0);
+    expect(marshPaint['raster-hue-rotate'], 304.0);
+    expect(marshPaint['raster-saturation'], 0.0);
+    expect(marshPaint['raster-brightness-min'], 0.2);
+    expect(marshPaint['raster-brightness-max'], 1.0);
 
     // Offline without remote catalog: local raster packs still resolve as raster!
     const offlineRasterSources = ResolvedOfflineSources(
@@ -1333,7 +1336,7 @@ void main() {
     );
   });
 
-  test('uses #006A65 permanent mangrove color for both Mangrove Extent layers and GmwColors.mangroveExtent', () {
+  test('uses #006A65 for 30m Mangrove Extent, #00C5BD for 10m Mangrove Extent 2020, and Warm Sand #C8A96A for Tidal Marshes', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -1364,12 +1367,14 @@ void main() {
     );
     expect(
       paintOf(MapStyleBuilder.extent2020FillLayerId)['fill-color'],
-      '#006A65',
+      '#00C5BD',
     );
     expect(
       paintOf(MapStyleBuilder.extent2020OutlineLayerId)['line-color'],
       '#006A65',
     );
     expect(GmwColors.mangroveExtent, const Color(0xFF006A65));
+    expect(GmwColors.mangroveExtent2020, const Color(0xFF00C5BD));
+    expect(GmwColors.tidalMarsh, const Color(0xFFC8A96A));
   });
 }

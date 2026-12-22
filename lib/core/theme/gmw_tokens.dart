@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 /// Semantic, mode-agnostic brand & geospatial data colors from DESIGN.md.
 abstract final class GmwColors {
   static const Color mangroveExtent = Color(0xFF006A65);
+  static const Color mangroveExtent2020 = Color(0xFF00C5BD);
   static const Color mangroveGain = Color(0xFFA6CB10);
   static const Color mangroveLoss = Color(0xFFEB6240);
+  static const Color tidalMarsh = Color(0xFFC8A96A);
   static const Color brandOcean = Color(0xFF12689B);
   static const Color brandLime = Color(0xFFD6E029);
   static const Color brandSlate = Color(0xFF728B92);

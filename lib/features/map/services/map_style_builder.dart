@@ -669,7 +669,7 @@ class MapStyleBuilder {
               'source': srcId,
               'layout': {'visibility': visibility},
               'paint': {
-                'fill-color': '#006A65',
+                'fill-color': '#00C5BD',
                 'fill-opacity': _roundOpacity(config.opacity),
               },
             };
@@ -912,11 +912,12 @@ class MapStyleBuilder {
                 visibility: visibility,
                 opacity: config.opacity,
                 resampling: 'nearest',
-                // Shift paletted marsh green (#6AA84F) to Ocean Blue (#12689B)
-                // so tidal marshes are visually distinct from mangrove layers.
-                hueRotate: 120.0,
-                saturation: 0.35,
-                brightnessMax: 0.85,
+                // Shift paletted marsh green (#6AA84F) to Warm Sand (#C8A96A)
+                // so tidal marshes are visually distinct from mangrove teal layers.
+                hueRotate: 304.0,
+                saturation: 0.0,
+                brightnessMin: 0.2,
+                brightnessMax: 1.0,
               ),
             );
           }
@@ -1013,6 +1014,7 @@ class MapStyleBuilder {
     String? resampling,
     double? hueRotate,
     double? saturation,
+    double? brightnessMin,
     double? brightnessMax,
   }) {
     return {
@@ -1025,6 +1027,7 @@ class MapStyleBuilder {
         'raster-resampling': ?resampling,
         'raster-hue-rotate': ?hueRotate,
         'raster-saturation': ?saturation,
+        'raster-brightness-min': ?brightnessMin,
         'raster-brightness-max': ?brightnessMax,
       },
     };
