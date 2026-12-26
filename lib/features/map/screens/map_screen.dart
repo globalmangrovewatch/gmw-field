@@ -398,7 +398,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ValueListenableBuilder<double>(
                     valueListenable: _sheetExtent,
                     builder: (context, extent, child) {
-                      final chipHeight = isAnimActive ? 148.0 : 32.0;
+                      final chipHeight = isAnimActive ? 172.0 : 32.0;
                       final upperBound = screenHeight > GmwSpacing.gutterLg
                           ? screenHeight
                           : GmwSpacing.gutterLg;

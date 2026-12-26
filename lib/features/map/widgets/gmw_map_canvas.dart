@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/services/change_animation_exporter.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
+import 'package:gmw_mobile/features/map/services/map_snapshot_bridge.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
@@ -70,10 +73,14 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
   int _lastHandledCameraRequestId = 0;
   int _lastHandledNorthResetRequestId = 0;
+  Completer<void>? _nextRenderFrameCompleter;
+  _CanvasSnapshotSource? _snapshotSource;
+  MapSnapshotBridge? _snapshotBridge;
 
   @override
   void initState() {
     super.initState();
+    _snapshotBridge = ref.read(mapSnapshotBridgeProvider);
     final initialState = ref.read(mapStateProvider);
     final portolan = ref.read(portolanCatalogProvider).asData?.value;
     final planetMosaics =
@@ -436,6 +443,10 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       _applyLayerProperties(ref.read(mapStateProvider), next);
     });
 
+    final isExporting = ref.watch(
+      changeAnimationExportProvider.select((s) => s.isExporting),
+    );
+
     return MapLibreMap(
       options: MapOptions(
         style: MapStyle.json(_styleJson),
@@ -445,7 +456,11 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       ),
       onMapCreated: (controller) {
         _mapController = controller;
+        final source = _CanvasSnapshotSource(this);
+        _snapshotSource = source;
+        _snapshotBridge?.attach(source);
       },
+      onRenderFrame: isExporting ? (_) => _completeRenderFrameWaiter() : null,
       onStyleLoaded: (style) {
         _styleController = style;
         _applyLayerProperties(ref.read(mapStateProvider));
@@ -662,12 +677,82 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     }
   }
 
+  @override
+  void dispose() {
+    _completeRenderFrameWaiter();
+    final source = _snapshotSource;
+    if (source != null) {
+      _snapshotBridge?.detach(source);
+      _snapshotSource = null;
+    }
+    super.dispose();
+  }
+
+  void _completeRenderFrameWaiter() {
+    final completer = _nextRenderFrameCompleter;
+    _nextRenderFrameCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
+  Future<void> _waitForNextRenderFrame(Duration timeout) {
+    final existing = _nextRenderFrameCompleter;
+    if (existing != null && !existing.isCompleted) {
+      existing.complete();
+    }
+    final completer = Completer<void>();
+    _nextRenderFrameCompleter = completer;
+    return completer.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_nextRenderFrameCompleter, completer)) {
+          _nextRenderFrameCompleter = null;
+        }
+      },
+    );
+  }
+
   bool _listEquals<T>(List<T> a, List<T> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
     }
     return true;
+  }
+}
+
+class _CanvasSnapshotSource implements MapSnapshotSource {
+  _CanvasSnapshotSource(this._state);
+
+  final _GmwMapCanvasState _state;
+
+  @override
+  Size? get logicalSize {
+    if (!_state.mounted) return null;
+    final box = _state.context.findRenderObject();
+    return (box is RenderBox && box.hasSize) ? box.size : null;
+  }
+
+  @override
+  double get devicePixelRatio {
+    if (!_state.mounted) return 1.0;
+    return MediaQuery.devicePixelRatioOf(_state.context);
+  }
+
+  @override
+  Future<Uint8List?> takeSnapshot({double? pixelRatio}) async {
+    final controller = _state._mapController;
+    if (controller == null || !_state.mounted) return null;
+    return controller.takeSnapshot(pixelRatio: pixelRatio);
+  }
+
+  @override
+  Future<void> waitForNextRenderFrame({
+    Duration timeout = const Duration(milliseconds: 300),
+  }) {
+    if (!_state.mounted) return Future<void>.value();
+    return _state._waitForNextRenderFrame(timeout);
   }
 }
 

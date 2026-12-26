@@ -177,6 +177,27 @@ class ChangeAnimationNotifier extends Notifier<ChangeAnimationState> {
     );
   }
 
+  /// Pauses automatic playback without altering [currentYear] or [isActive].
+  void pausePlayback() {
+    _cancelTimer();
+    if (!state.isPlaying) return;
+    state = state.copyWith(isPlaying: false);
+  }
+
+  /// Restores [currentYear] and optional playback after a GIF export completes.
+  void restoreAfterExport({
+    required int currentYear,
+    required bool resumePlayback,
+  }) {
+    if (!state.isActive) return;
+    final clamped = currentYear.clamp(state.startYear, state.endYear);
+    _cancelTimer();
+    state = state.copyWith(currentYear: clamped, isPlaying: resumePlayback);
+    if (resumePlayback) {
+      _startTimer();
+    }
+  }
+
   /// Exits animation mode and restores normal static map layers.
   void stopAnimation() {
     _cancelTimer();
