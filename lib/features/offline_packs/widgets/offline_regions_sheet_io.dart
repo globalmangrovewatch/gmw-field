@@ -26,6 +26,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final packsAsync = ref.watch(offlinePacksProvider);
     final downloadState = ref.watch(packDownloadStateProvider);
+    final activeAoi = ref.watch(mapStateProvider.select((s) => s.activeAoi));
     final packs = packsAsync.asData?.value ?? const <OfflinePack>[];
     final totalBytes = packs.fold<int>(0, (sum, p) => sum + p.bytesOnDisk);
     final countryWord = packs.length == 1 ? 'country' : 'countries';
@@ -72,7 +73,9 @@ class OfflineRegionsSheet extends ConsumerWidget {
           label: Text(
             downloadState.isDownloading
                 ? 'Updating ${downloadState.packName ?? "Country"}…'
-                : 'Download Country',
+                : 'Download ${activeAoi.name}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (isNewCountryDownload) ...[
