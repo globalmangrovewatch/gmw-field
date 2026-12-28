@@ -107,14 +107,18 @@ class RegionOverviewPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Analytics and reports',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: GmwSpacing.touchTarget),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Analytics and reports',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: GmwSpacing.gutterSm),
-        Divider(height: 1, color: scheme.outlineVariant),
         const SizedBox(height: GmwSpacing.gutterMd),
         if (displayedLayers.isEmpty)
           Container(

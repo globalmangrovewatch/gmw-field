@@ -35,13 +35,19 @@ class LayersPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Toggle datasets and layer opacity',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: GmwSpacing.touchTarget),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Toggle datasets and layer opacity',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: GmwSpacing.gutterLg),
+        const SizedBox(height: GmwSpacing.gutterMd),
         Text(
           'Basemap',
           style: theme.textTheme.labelLarge?.copyWith(

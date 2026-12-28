@@ -37,31 +37,34 @@ class OfflineRegionsSheet extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
-                packs.isEmpty
-                    ? 'No countries cached offline'
-                    : '${OfflinePack.formatBytes(totalBytes)} cached · ${packs.length} $countryWord',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: GmwSpacing.touchTarget),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  packs.isEmpty
+                      ? 'No countries cached offline'
+                      : '${OfflinePack.formatBytes(totalBytes)} cached · ${packs.length} $countryWord',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            IconButton(
-              key: const Key('btn_portolan_settings'),
-              tooltip: 'Portolan SDI Catalog & Sync Settings',
-              constraints: const BoxConstraints(
-                minWidth: GmwSpacing.touchTarget,
-                minHeight: GmwSpacing.touchTarget,
+              IconButton(
+                key: const Key('btn_portolan_settings'),
+                tooltip: 'Portolan SDI Catalog & Sync Settings',
+                constraints: const BoxConstraints(
+                  minWidth: GmwSpacing.touchTarget,
+                  minHeight: GmwSpacing.touchTarget,
+                ),
+                onPressed: () =>
+                    unawaited(_showPortolanSettingsDialog(context, ref)),
+                icon: Icon(Icons.cloud_sync_outlined, color: scheme.primary),
               ),
-              onPressed: () =>
-                  unawaited(_showPortolanSettingsDialog(context, ref)),
-              icon: Icon(Icons.cloud_sync_outlined, color: scheme.primary),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: GmwSpacing.gutterMd),
         FilledButton.icon(
