@@ -116,7 +116,7 @@ const _cBorder = PdfColor.fromInt(0xFFD4DEE2);
 const _cGrid = PdfColor.fromInt(0xFFE0E7EA);
 const _cWhite = PdfColors.white;
 
-const double _mapSquareSizePt = 344.0;
+const double _mapSquareSizePt = 385.0;
 
 // Exact normalized 8-dot GMW mark geometry from GmwLogoMark (cx, cy, r).
 const List<(double, double, double)> _gmwDots = [
@@ -155,7 +155,7 @@ Future<Uint8List> buildGmwPdfReport(GmwPdfReportInput input) async {
         ? input.cropLogicalWidthDp
         : 390.0,
     renderedMapWidthPt: _mapSquareSizePt,
-    maxBarWidthPt: 92.0,
+    maxBarWidthPt: 76.0,
   );
 
   doc.addPage(
@@ -339,7 +339,7 @@ pw.Widget _buildMapSidebar(
   );
 
   return pw.Container(
-    padding: const pw.EdgeInsets.all(9),
+    padding: const pw.EdgeInsets.all(8),
     decoration: pw.BoxDecoration(
       color: _cSurface,
       borderRadius: pw.BorderRadius.circular(6),
@@ -357,7 +357,7 @@ pw.Widget _buildMapSidebar(
           crossAxisAlignment: pw.CrossAxisAlignment.center,
           children: [
             _buildNorthArrow(input.bearingDegrees, bold: bold),
-            pw.SizedBox(width: 12),
+            pw.SizedBox(width: 10),
             pw.Expanded(
               child: _buildScaleBar(scaleSpec, bold: bold, regular: regular),
             ),
