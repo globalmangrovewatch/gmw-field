@@ -454,6 +454,27 @@ void main() {
           .top;
       expect(collapsedTop, greaterThan(expandedTop + 100));
 
+      // User drags sheet back up while animation is still active, then presses
+      // Animate Change again -> sheet collapses again.
+      await tester.drag(
+        find.byKey(const Key('sheet_tab_layers')),
+        const Offset(0, -320),
+      );
+      await tester.pumpAndSettle();
+      final reExpandedTop = tester
+          .getRect(find.byKey(const Key('sheet_tab_layers')))
+          .top;
+      expect(reExpandedTop, lessThan(collapsedTop - 100));
+
+      container
+          .read(changeAnimationProvider.notifier)
+          .startAnimation(startYear: 2010, endYear: 2025);
+      await tester.pumpAndSettle();
+      final reCollapsedTop = tester
+          .getRect(find.byKey(const Key('sheet_tab_layers')))
+          .top;
+      expect((reCollapsedTop - collapsedTop).abs(), lessThan(4));
+
       // Close animation -> sheet restores to its prior expanded position.
       await tester.tap(find.byKey(const Key('btn_anim_close')));
       await tester.pumpAndSettle();

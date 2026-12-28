@@ -14,6 +14,7 @@ class ChangeAnimationState {
     this.endYear = 2025,
     this.currentYear = 1985,
     this.speedMultiplier = 1.0,
+    this.startRequestId = 0,
   });
 
   final bool isActive;
@@ -22,6 +23,7 @@ class ChangeAnimationState {
   final int endYear;
   final int currentYear;
   final double speedMultiplier;
+  final int startRequestId;
 
   ChangeAnimationState copyWith({
     bool? isActive,
@@ -30,6 +32,7 @@ class ChangeAnimationState {
     int? endYear,
     int? currentYear,
     double? speedMultiplier,
+    int? startRequestId,
   }) {
     return ChangeAnimationState(
       isActive: isActive ?? this.isActive,
@@ -38,6 +41,7 @@ class ChangeAnimationState {
       endYear: endYear ?? this.endYear,
       currentYear: currentYear ?? this.currentYear,
       speedMultiplier: speedMultiplier ?? this.speedMultiplier,
+      startRequestId: startRequestId ?? this.startRequestId,
     );
   }
 
@@ -50,7 +54,8 @@ class ChangeAnimationState {
             other.startYear == startYear &&
             other.endYear == endYear &&
             other.currentYear == currentYear &&
-            other.speedMultiplier == speedMultiplier);
+            other.speedMultiplier == speedMultiplier &&
+            other.startRequestId == startRequestId);
   }
 
   @override
@@ -61,6 +66,7 @@ class ChangeAnimationState {
     endYear,
     currentYear,
     speedMultiplier,
+    startRequestId,
   );
 }
 
@@ -123,6 +129,7 @@ class ChangeAnimationNotifier extends Notifier<ChangeAnimationState> {
       endYear: e,
       currentYear: s,
       speedMultiplier: state.speedMultiplier,
+      startRequestId: state.startRequestId + 1,
     );
     _startTimer();
   }

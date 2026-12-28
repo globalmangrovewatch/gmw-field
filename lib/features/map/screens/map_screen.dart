@@ -147,13 +147,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
       expandedPackIdsProvider,
       (_, _) => _scheduleSessionSave(),
     );
-    ref.listen<bool>(changeAnimationProvider.select((s) => s.isActive), (
+    ref.listen<int>(changeAnimationProvider.select((s) => s.startRequestId), (
       previous,
       next,
     ) {
-      final wasActive = previous ?? false;
-      if (!wasActive && next && _sheetController.isAttached) {
-        _preAnimSheetSize = _sheetController.size;
+      if (next > (previous ?? 0) && _sheetController.isAttached) {
+        _preAnimSheetSize ??= _sheetController.size;
         if (_activeSheetScrollController?.hasClients ?? false) {
           _activeSheetScrollController!.jumpTo(0.0);
         }
@@ -164,7 +163,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
             curve: GmwMotion.stateChangeCurve,
           ),
         );
-      } else if (wasActive && !next && _sheetController.isAttached) {
+      }
+    });
+    ref.listen<bool>(changeAnimationProvider.select((s) => s.isActive), (
+      previous,
+      next,
+    ) {
+      final wasActive = previous ?? false;
+      if (wasActive && !next && _sheetController.isAttached) {
         final restoreSize = (_preAnimSheetSize ?? _initialSheetSize).clamp(
           _minSheetSize,
           _maxSheetSize,
