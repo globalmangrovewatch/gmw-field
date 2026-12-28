@@ -493,18 +493,11 @@ void main() {
         expect(find.text(label), findsOneWidget);
       }
 
-      // Country name is no longer duplicated in the Stats header; center coords
-      // update live when mapCenterProvider changes.
+      // Country name and copy-coordinates header are no longer shown in the
+      // Stats sheet (coordinates now live in the on-screen map pill).
       expect(find.text(loaded.bgd.name), findsNothing);
-      expect(find.byKey(const Key('stats_center_coords')), findsOneWidget);
-      container
-          .read(mapCenterProvider.notifier)
-          .update(lon: 101.25, lat: -2.75);
-      await tester.pump();
-      expect(
-        tester.widget<Text>(find.byKey(const Key('stats_center_coords'))).data,
-        '2.75°S, 101.25°E',
-      );
+      expect(find.byKey(const Key('stats_center_coords')), findsNothing);
+      expect(find.byKey(const Key('btn_copy_coords')), findsNothing);
 
       // Net Change legend sits below the chart and above Animate Change button.
       final netChartRect = tester.getRect(

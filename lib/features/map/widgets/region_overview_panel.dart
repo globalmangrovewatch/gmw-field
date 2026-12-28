@@ -1,12 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
-import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
@@ -116,8 +113,6 @@ class RegionOverviewPanel extends ConsumerWidget {
             color: scheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: GmwSpacing.gutterXs),
-        const _LiveCenterCoordsHeader(),
         const SizedBox(height: GmwSpacing.gutterSm),
         Divider(height: 1, color: scheme.outlineVariant),
         const SizedBox(height: GmwSpacing.gutterMd),
@@ -146,74 +141,6 @@ class RegionOverviewPanel extends ConsumerWidget {
             if (i < displayedLayers.length - 1)
               const SizedBox(height: GmwSpacing.gutterMd),
           ],
-      ],
-    );
-  }
-}
-
-/// Isolated live center coordinates header so 60 fps map panning only rebuilds
-/// this single row rather than the entire [RegionOverviewPanel].
-class _LiveCenterCoordsHeader extends ConsumerStatefulWidget {
-  const _LiveCenterCoordsHeader();
-
-  @override
-  ConsumerState<_LiveCenterCoordsHeader> createState() =>
-      _LiveCenterCoordsHeaderState();
-}
-
-class _LiveCenterCoordsHeaderState
-    extends ConsumerState<_LiveCenterCoordsHeader> {
-  bool _copiedCoords = false;
-  Timer? _copiedResetTimer;
-
-  @override
-  void dispose() {
-    _copiedResetTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _copyCoordinates(String coords) async {
-    await Clipboard.setData(ClipboardData(text: coords));
-    if (!mounted) return;
-    setState(() => _copiedCoords = true);
-    _copiedResetTimer?.cancel();
-    _copiedResetTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) {
-        setState(() => _copiedCoords = false);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final fallbackCoords = ref.watch(
-      mapStateProvider.select((s) => s.activeAoi.coordinatesLabel),
-    );
-    final liveCenter = ref.watch(mapCenterProvider);
-    final coordsLabel = liveCenter != null
-        ? formatCoordinatesLabel(lat: liveCenter.lat, lon: liveCenter.lon)
-        : fallbackCoords;
-
-    return Row(
-      children: [
-        Text(
-          coordsLabel,
-          key: const Key('stats_center_coords'),
-          style: GmwTheme.monoMd(scheme.onSurfaceVariant),
-        ),
-        const SizedBox(width: GmwSpacing.gutterXs),
-        IconButton(
-          key: const Key('btn_copy_coords'),
-          tooltip: 'Copy center coordinates (lat, long)',
-          visualDensity: VisualDensity.compact,
-          onPressed: () => unawaited(_copyCoordinates(coordsLabel)),
-          icon: Icon(
-            _copiedCoords ? Icons.check : Icons.content_copy,
-            size: 18,
-            color: _copiedCoords ? scheme.primary : scheme.onSurfaceVariant,
-          ),
-        ),
       ],
     );
   }

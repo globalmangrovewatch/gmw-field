@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
@@ -56,7 +57,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
   ScrollController? _activeSheetScrollController;
   double? _preAnimSheetSize;
   bool _sidebarOpen = true;
+  bool _showCopyCrosshair = false;
   Timer? _sessionSaveDebounce;
+  Timer? _crosshairTimer;
 
   @override
   void initState() {
@@ -102,9 +105,20 @@ class _MapScreenState extends ConsumerState<MapScreen>
     }
   }
 
+  void _triggerCopyCrosshair() {
+    setState(() => _showCopyCrosshair = true);
+    _crosshairTimer?.cancel();
+    _crosshairTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        setState(() => _showCopyCrosshair = false);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _sessionSaveDebounce?.cancel();
+    _crosshairTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _sheetController
       ..removeListener(_onSheetExtentChanged)
@@ -273,6 +287,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
 
+                // Brief non-interactive crosshair indicating copied map center
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: _showCopyCrosshair
+                            ? const _MapCenterCrosshair(
+                                key: Key('map_copy_crosshair'),
+                              )
+                            : const SizedBox.shrink(
+                                key: ValueKey('no_copy_crosshair'),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+
                 if (isWide) ...[
                   // 2a. Desktop/Landscape Floating Left Sidebar
                   AnimatedPositioned(
@@ -362,11 +394,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     child: mapControls,
                   ),
 
-                  // 2d. Bottom-right basemap attribution pill
+                  // 2d. Bottom-right basemap attribution & live coordinate copy pills
                   Positioned(
                     right: GmwSpacing.pageMargin,
                     bottom: bottomPadding + GmwSpacing.pageMargin,
-                    child: const _MapAttributionChip(),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _MapAttributionChip(),
+                        const SizedBox(width: GmwSpacing.gutterXs),
+                        _CoordinatesCopyPill(onCopied: _triggerCopyCrosshair),
+                      ],
+                    ),
                   ),
 
                   // 2e. Floating Change Since <startYear> Timeline Bar
@@ -379,10 +418,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 _desktopSidebarWidth +
                                 GmwSpacing.pageMargin
                           : GmwSpacing.pageMargin,
-                      right: constraints.maxWidth >= 1080
-                          ? 180.0
+                      right: constraints.maxWidth >= 1360
+                          ? 340.0
                           : GmwSpacing.pageMargin,
-                      bottom: constraints.maxWidth >= 1080
+                      bottom: constraints.maxWidth >= 1360
                           ? bottomPadding + GmwSpacing.pageMargin
                           : bottomPadding + 52.0,
                       child: Center(
@@ -400,7 +439,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                     child: mapControls,
                   ),
 
-                  // 3. Bottom-left attribution pill (or full-width Animation Bar) tracking above sheet
+                  // 3. Bottom attribution & coordinate pills (or full-width Animation Bar) tracking above sheet
                   ValueListenableBuilder<double>(
                     valueListenable: _sheetExtent,
                     builder: (context, extent, child) {
@@ -429,11 +468,19 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
                       return Positioned(
                         left: GmwSpacing.pageMargin,
+                        right: GmwSpacing.pageMargin,
                         bottom: clampedBottom,
                         child: child!,
                       );
                     },
-                    child: const _MapAttributionChip(),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Flexible(child: _MapAttributionChip()),
+                        const SizedBox(width: GmwSpacing.gutterXs),
+                        _CoordinatesCopyPill(onCopied: _triggerCopyCrosshair),
+                      ],
+                    ),
                   ),
 
                   // 4. Draggable Bottom Sheet (Layers, Offline Regions, Overview)
@@ -777,11 +824,15 @@ class _MapAttributionChip extends ConsumerWidget {
                   color: scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  shortCredit,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurface,
-                    fontSize: 10.5,
+                Flexible(
+                  child: Text(
+                    shortCredit,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontSize: 10.5,
+                    ),
                   ),
                 ),
               ],
@@ -837,4 +888,171 @@ class _MapAttributionChip extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Compact floating pill showing live 4-decimal `lat, long` map center
+/// coordinates and copying them to the clipboard on tap.
+class _CoordinatesCopyPill extends ConsumerStatefulWidget {
+  const _CoordinatesCopyPill({required this.onCopied});
+
+  final VoidCallback onCopied;
+
+  @override
+  ConsumerState<_CoordinatesCopyPill> createState() =>
+      _CoordinatesCopyPillState();
+}
+
+class _CoordinatesCopyPillState extends ConsumerState<_CoordinatesCopyPill> {
+  bool _copied = false;
+  Timer? _copiedResetTimer;
+
+  @override
+  void dispose() {
+    _copiedResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copyCoordinates(String coords) async {
+    await Clipboard.setData(ClipboardData(text: coords));
+    if (!mounted) return;
+    widget.onCopied();
+    setState(() => _copied = true);
+    _copiedResetTimer?.cancel();
+    _copiedResetTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final liveCenter = ref.watch(mapCenterProvider);
+    final fallbackLat = ref.watch(
+      mapStateProvider.select((s) => s.activeAoi.lat),
+    );
+    final fallbackLon = ref.watch(
+      mapStateProvider.select((s) => s.activeAoi.lon),
+    );
+    final coordsText = formatCoordinatesLabel(
+      lat: liveCenter?.lat ?? fallbackLat,
+      lon: liveCenter?.lon ?? fallbackLon,
+    );
+
+    return Tooltip(
+      message: 'Copy center coordinates (lat, long)',
+      child: Semantics(
+        button: true,
+        label: 'Copy center coordinates: $coordsText',
+        child: Material(
+          color: scheme.surfaceContainerLowest.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(GmwRadii.full),
+          child: InkWell(
+            key: const Key('btn_copy_coords'),
+            borderRadius: BorderRadius.circular(GmwRadii.full),
+            onTap: () => unawaited(_copyCoordinates(coordsText)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(GmwRadii.full),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.7),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    coordsText,
+                    key: const Key('map_center_coords'),
+                    maxLines: 1,
+                    style: GmwTheme.monoMd(scheme.onSurface)
+                        .copyWith(fontSize: 10.5, height: 1.25),
+                  ),
+                  const SizedBox(width: 5),
+                  Icon(
+                    _copied ? Icons.check_rounded : Icons.content_copy_rounded,
+                    size: 13,
+                    color: _copied ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Crisp high-contrast crosshair briefly displayed at map center when copying
+/// coordinates so the user sees the exact point captured.
+class _MapCenterCrosshair extends StatelessWidget {
+  const _MapCenterCrosshair({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 28,
+      height: 28,
+      child: CustomPaint(painter: _CrosshairPainter()),
+    );
+  }
+}
+
+class _CrosshairPainter extends CustomPainter {
+  const _CrosshairPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    const outer = 12.0;
+    const gap = 4.0;
+
+    final haloPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.92)
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.round;
+    final corePaint = Paint()
+      ..color = const Color(0xFF111827)
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    void drawArms(Paint paint) {
+      canvas
+        ..drawLine(
+          Offset(center.dx - outer, center.dy),
+          Offset(center.dx - gap, center.dy),
+          paint,
+        )
+        ..drawLine(
+          Offset(center.dx + gap, center.dy),
+          Offset(center.dx + outer, center.dy),
+          paint,
+        )
+        ..drawLine(
+          Offset(center.dx, center.dy - outer),
+          Offset(center.dx, center.dy - gap),
+          paint,
+        )
+        ..drawLine(
+          Offset(center.dx, center.dy + gap),
+          Offset(center.dx, center.dy + outer),
+          paint,
+        );
+    }
+
+    drawArms(haloPaint);
+    canvas.drawCircle(
+      center,
+      3.0,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+    drawArms(corePaint);
+    canvas.drawCircle(center, 1.5, Paint()..color = const Color(0xFF111827));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

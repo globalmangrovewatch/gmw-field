@@ -36,17 +36,17 @@ String formatAlertsSubtitle(MonthYear maxMonth) {
   return 'GMW Alerts 2019 - $lastMonth (20m)';
 }
 
-/// Formats a geographic coordinate pair as `22.15°N, 89.25°E`.
+/// Formats a geographic coordinate pair as signed 4-decimal `lat, long`
+/// decimal degrees (e.g. `22.1500, 89.2500` or `-3.4512, 114.6789`).
 String formatCoordinatesLabel({required double lat, required double lon}) {
-  final latDir = lat >= 0 ? 'N' : 'S';
-  final lonDir = lon >= 0 ? 'E' : 'W';
-  return '${lat.abs().toStringAsFixed(2)}°$latDir, '
-      '${lon.abs().toStringAsFixed(2)}°$lonDir';
+  final safeLat = lat.abs() < 0.00005 ? 0.0 : lat;
+  final safeLon = lon.abs() < 0.00005 ? 0.0 : lon;
+  return '${safeLat.toStringAsFixed(4)}, ${safeLon.toStringAsFixed(4)}';
 }
 
-/// High-frequency live map center coordinates so the Stats header reflects the
-/// current center of the map screen as the user pans without rebuilding all of
-/// [mapStateProvider].
+/// High-frequency live map center coordinates so the on-screen coordinate pill
+/// reflects the current center of the map screen as the user pans without
+/// rebuilding all of [mapStateProvider].
 class MapCenterNotifier extends Notifier<({double lon, double lat})?> {
   @override
   ({double lon, double lat})? build() {
@@ -58,8 +58,8 @@ class MapCenterNotifier extends Notifier<({double lon, double lat})?> {
   void update({required double lon, required double lat}) {
     final current = state;
     if (current != null &&
-        (current.lon - lon).abs() < 0.001 &&
-        (current.lat - lat).abs() < 0.001) {
+        (current.lon - lon).abs() < 0.00005 &&
+        (current.lat - lat).abs() < 0.00005) {
       return;
     }
     state = (lon: lon, lat: lat);
