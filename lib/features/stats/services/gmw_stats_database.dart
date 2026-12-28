@@ -18,7 +18,7 @@ class GmwStatsDatabase {
        _ownsHttpClient = httpClient == null;
 
   static const String bundledDbAsset = 'assets/sample_data/gmw_stats.sqlite';
-  static const String bundledDbUpdatedAt = '2026-12-18T12:00:00Z';
+  static const String bundledDbUpdatedAt = '2026-12-28T18:00:00Z';
 
   final DocumentsDirectoryProvider? documentsDirectoryProvider;
   final AssetBundle _assetBundle;
@@ -497,6 +497,10 @@ class GmwStatsDatabase {
       minLat: (row['min_lat'] as num?)?.toDouble(),
       maxLon: (row['max_lon'] as num?)?.toDouble(),
       maxLat: (row['max_lat'] as num?)?.toDouble(),
+      mangroveMinLon: _nullableDouble(row, 'mangrove_min_lon'),
+      mangroveMinLat: _nullableDouble(row, 'mangrove_min_lat'),
+      mangroveMaxLon: _nullableDouble(row, 'mangrove_max_lon'),
+      mangroveMaxLat: _nullableDouble(row, 'mangrove_max_lat'),
       defaultZoom: (row['default_zoom'] as num?)?.toDouble() ?? 10.0,
       extentLabel: fallback?.extentLabel ?? '—',
       extentDeltaLabel: fallback?.extentDeltaLabel ?? '',
@@ -510,6 +514,11 @@ class GmwStatsDatabase {
       speciesCount: (row['species_count'] as num?)?.toInt() ?? 0,
       isCachedOffline: fallback?.isCachedOffline ?? true,
     );
+  }
+
+  static double? _nullableDouble(Row row, String column) {
+    if (!row.keys.contains(column)) return null;
+    return (row[column] as num?)?.toDouble();
   }
 
   void close() {

@@ -3,13 +3,17 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
+import 'package:gmw_mobile/features/map/widgets/gmw_map_canvas.dart';
 import 'package:gmw_mobile/features/map/widgets/region_overview_panel.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
 import 'package:gmw_mobile/features/stats/services/gmw_stats_database.dart';
+import 'package:maplibre/maplibre.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -233,6 +237,104 @@ void main() {
 
     expect(db.getMetadata('updated_at'), GmwStatsDatabase.bundledDbUpdatedAt);
     expect(db.searchAois(''), hasLength(129));
+  });
+
+  test('all 129 countries have 2025 coastal mangrove bboxes with antimeridian handling and coastal camera targeting', () async {
+    final tempDir = await Directory.systemTemp.createTemp('gmw_bbox_test_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final db = GmwStatsDatabase(
+      documentsDirectoryProvider: () async => tempDir,
+      assetBundle: _DiskAssetBundle(),
+    );
+    await db.initialize();
+    addTearDown(db.close);
+
+    expect(db.getMetadata('mangrove_bbox_source'), 'GMW v4.1.12 (2025)');
+    final allAois = db.searchAois('');
+    expect(allAois, hasLength(129));
+    for (final aoi in allAois) {
+      expect(aoi.hasMangroveBbox, isTrue, reason: '${aoi.id} missing bbox');
+    }
+
+    // Angola centroid is inland (>17°E); mangrove bbox is strictly coastal (<14°E).
+    final ago = db.getAoiById('AGO')!;
+    expect(ago.lon, greaterThan(17.0));
+    expect(ago.navigationCenter.lon, lessThan(14.0));
+    expect(ago.navigationBbox.east, lessThan(14.5));
+
+    // Brazil full bbox extends inland past -70°W; mangrove bbox stays coastal.
+    final bra = db.getAoiById('BRA')!;
+    expect(bra.minLon!, lessThan(-70.0));
+    expect(bra.navigationBbox.west, greaterThan(-53.0));
+
+    // Fiji crosses the antimeridian (west > east) and builds a safe wrapped position update.
+    final fji = db.getAoiById('FJI')!;
+    expect(fji.navigationBbox.west, greaterThan(170.0));
+    expect(fji.navigationBbox.east, lessThan(-170.0));
+    expect(fji.navigationCenter.lon.abs(), greaterThan(175.0));
+
+    final fjiUpdate = buildCameraUpdateForBounds(
+      GeoBbox(
+        west: fji.navigationBbox.west,
+        south: fji.navigationBbox.south,
+        east: fji.navigationBbox.east,
+        north: fji.navigationBbox.north,
+      ),
+      padding: EdgeInsets.zero,
+    );
+    expect(fjiUpdate, isA<CameraUpdatePosition>());
+    final pos = fjiUpdate as CameraUpdatePosition;
+    expect(pos.center!.lon.abs(), greaterThan(175.0));
+    expect(pos.zoom!, greaterThan(5.0));
+
+    // Standard bbox uses CameraUpdateBounds.
+    final agoUpdate = buildCameraUpdateForBounds(
+      GeoBbox(
+        west: ago.navigationBbox.west,
+        south: ago.navigationBbox.south,
+        east: ago.navigationBbox.east,
+        north: ago.navigationBbox.north,
+      ),
+      padding: EdgeInsets.zero,
+    );
+    expect(agoUpdate, isA<CameraUpdateBounds>());
+
+    // Serialization round-trip preserves mangrove bbox and legacy JSON falls back cleanly.
+    final roundTripped = AreaOfInterest.fromJson(ago.toJson());
+    expect(roundTripped.hasMangroveBbox, isTrue);
+    expect(roundTripped.mangroveMinLon, ago.mangroveMinLon);
+    expect(roundTripped.mangroveMaxLat, ago.mangroveMaxLat);
+
+    final legacyJson = ago.toJson()
+      ..remove('mangroveMinLon')
+      ..remove('mangroveMinLat')
+      ..remove('mangroveMaxLon')
+      ..remove('mangroveMaxLat');
+    final legacyAoi = AreaOfInterest.fromJson(legacyJson);
+    expect(legacyAoi.hasMangroveBbox, isFalse);
+    expect(legacyAoi.navigationBbox.west, ago.west);
+
+    // selectAoi targets navigationBbox & navigationCenter; setUserLocation clears bounds.
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(mapStateProvider.notifier);
+    notifier.selectAoi(ago);
+    final afterSelect = container.read(mapStateProvider);
+    expect(afterSelect.cameraTargetBounds, isNotNull);
+    expect(afterSelect.cameraTargetBounds!.west, ago.navigationBbox.west);
+    expect(afterSelect.cameraTargetBounds!.east, ago.navigationBbox.east);
+    expect(
+      container.read(mapCenterProvider)!.lon,
+      closeTo(ago.navigationCenter.lon, 1e-4),
+    );
+
+    notifier.setUserLocation(lon: 13.23, lat: -8.84, zoom: 12.0);
+    expect(container.read(mapStateProvider).cameraTargetBounds, isNull);
   });
 
   testWidgets(

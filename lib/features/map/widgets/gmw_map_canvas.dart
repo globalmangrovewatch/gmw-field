@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,53 @@ import 'package:gmw_mobile/features/portolan/models/portolan_catalog.dart';
 import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Builds a [CameraUpdate] fitting [bounds] into the visible map viewport.
+///
+/// Handles antimeridian-crossing bounding boxes (`west > east`, RFC 7946, such
+/// as Fiji) using a safe wrapped center and estimated zoom so the camera never
+/// zooms out to the entire globe.
+CameraUpdate buildCameraUpdateForBounds(
+  GeoBbox bounds, {
+  required EdgeInsets padding,
+  double maxZoom = 12.5,
+}) {
+  if (bounds.west > bounds.east) {
+    final wrappedEast = bounds.east + 360.0;
+    final rawLon = (bounds.west + wrappedEast) / 2.0;
+    final centerLon = rawLon > 180.0 ? rawLon - 360.0 : rawLon;
+    final centerLat = (bounds.south + bounds.north) / 2.0;
+    final lonSpan = wrappedEast - bounds.west;
+    final latSpan = (bounds.north - bounds.south).abs();
+    final maxSpan = math.max(lonSpan, latSpan).clamp(0.05, 180.0);
+    final zoom = (math.log(360.0 / maxSpan) / math.ln2 - 0.5).clamp(
+      2.0,
+      maxZoom,
+    );
+    return CameraUpdate.position(
+      center: Geographic(lon: centerLon, lat: centerLat),
+      zoom: zoom,
+      padding: padding,
+    );
+  }
+
+  var west = bounds.west;
+  var east = bounds.east;
+  var south = bounds.south;
+  var north = bounds.north;
+  if ((east - west).abs() < 0.005 && (north - south).abs() < 0.005) {
+    west -= 0.005;
+    east += 0.005;
+    south -= 0.005;
+    north += 0.005;
+  }
+
+  return CameraUpdate.bounds(
+    GeoBox(west: west, south: south, east: east, north: north),
+    padding: padding,
+    maxZoom: maxZoom,
+  );
+}
 
 /// Tracks the current visible map viewport bounding box.
 class VisibleMapBoundsNotifier extends Notifier<GeoBbox?> {
@@ -310,11 +358,26 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     }
   }
 
+  EdgeInsets _cameraPaddingForViewport(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final mediaPadding = MediaQuery.paddingOf(context);
+    if (size.width >= 768.0) {
+      final left = math.min(436.0, size.width * 0.45);
+      final right = math.min(72.0, size.width * 0.1);
+      return EdgeInsets.fromLTRB(left, 48.0, right, 64.0);
+    }
+    final top = math.min(mediaPadding.top + 84.0, size.height * 0.25);
+    final bottom = math.min((size.height * 0.36) + 52.0, size.height * 0.5);
+    return EdgeInsets.fromLTRB(28.0, top, 28.0, bottom);
+  }
+
   @override
   Widget build(BuildContext context) {
     final initialState = ref.read(mapStateProvider);
     final initialAoi = initialState.activeAoi;
     final savedCamera = initialState.savedCamera;
+    final navBbox = initialAoi.navigationBbox;
+    final cameraPadding = _cameraPaddingForViewport(context);
     final initCamera = savedCamera != null
         ? CameraUpdate.position(
             center: Geographic(lon: savedCamera.lon, lat: savedCamera.lat),
@@ -322,32 +385,53 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
             bearing: savedCamera.bearing,
             pitch: savedCamera.pitch,
           )
-        : CameraUpdate.position(
-            center: Geographic(lon: initialAoi.lon, lat: initialAoi.lat),
-            zoom: initialAoi.defaultZoom,
+        : buildCameraUpdateForBounds(
+            GeoBbox(
+              west: navBbox.west,
+              south: navBbox.south,
+              east: navBbox.east,
+              north: navBbox.north,
+            ),
+            padding: cameraPadding,
+            maxZoom: 12.5,
           );
 
     ref.listen<MapState>(mapStateProvider, (previous, next) {
       if (previous == null) return;
 
-      if (next.cameraRequestId != _lastHandledCameraRequestId &&
-          next.cameraTargetLon != null &&
-          next.cameraTargetLat != null) {
-        _lastHandledCameraRequestId = next.cameraRequestId;
-        unawaited(
-          _mapController?.animateCamera(
-            CameraUpdate.position(
-              center: Geographic(
-                lon: next.cameraTargetLon!,
-                lat: next.cameraTargetLat!,
+      if (next.cameraRequestId != _lastHandledCameraRequestId) {
+        if (next.cameraTargetBounds != null) {
+          _lastHandledCameraRequestId = next.cameraRequestId;
+          unawaited(
+            _mapController?.animateCamera(
+              buildCameraUpdateForBounds(
+                next.cameraTargetBounds!,
+                padding: _cameraPaddingForViewport(context),
+                maxZoom: 12.5,
               ),
-              zoom: next.cameraTargetZoom,
+              animation: const CameraAnimation.ease(
+                duration: Duration(milliseconds: 650),
+              ),
             ),
-            animation: const CameraAnimation.ease(
-              duration: Duration(milliseconds: 650),
+          );
+        } else if (next.cameraTargetLon != null &&
+            next.cameraTargetLat != null) {
+          _lastHandledCameraRequestId = next.cameraRequestId;
+          unawaited(
+            _mapController?.animateCamera(
+              CameraUpdate.position(
+                center: Geographic(
+                  lon: next.cameraTargetLon!,
+                  lat: next.cameraTargetLat!,
+                ),
+                zoom: next.cameraTargetZoom,
+              ),
+              animation: const CameraAnimation.ease(
+                duration: Duration(milliseconds: 650),
+              ),
             ),
-          ),
-        );
+          );
+        }
       }
 
       if (next.northResetRequestId != _lastHandledNorthResetRequestId) {

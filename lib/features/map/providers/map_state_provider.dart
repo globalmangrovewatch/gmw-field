@@ -633,23 +633,29 @@ class MapStateNotifier extends Notifier<MapState> {
   }
 
   void selectAoi(AreaOfInterest aoi) {
-    ref.read(mapCenterProvider.notifier).update(lon: aoi.lon, lat: aoi.lat);
+    final navBbox = aoi.navigationBbox;
+    final navCenter = aoi.navigationCenter;
+    final targetBounds = GeoBbox(
+      west: navBbox.west,
+      south: navBbox.south,
+      east: navBbox.east,
+      north: navBbox.north,
+    );
+    ref
+        .read(mapCenterProvider.notifier)
+        .update(lon: navCenter.lon, lat: navCenter.lat);
     state = state.copyWith(
       activeAoi: aoi,
       cameraRequestId: state.cameraRequestId + 1,
-      cameraTargetLon: aoi.lon,
-      cameraTargetLat: aoi.lat,
+      cameraTargetBounds: targetBounds,
+      cameraTargetLon: navCenter.lon,
+      cameraTargetLat: navCenter.lat,
       cameraTargetZoom: aoi.defaultZoom,
       savedCamera: SavedMapCamera(
-        lon: aoi.lon,
-        lat: aoi.lat,
+        lon: navCenter.lon,
+        lat: navCenter.lat,
         zoom: aoi.defaultZoom,
-        visibleBbox: GeoBbox(
-          west: aoi.west,
-          south: aoi.south,
-          east: aoi.east,
-          north: aoi.north,
-        ),
+        visibleBbox: targetBounds,
       ),
     );
   }
@@ -699,6 +705,7 @@ class MapStateNotifier extends Notifier<MapState> {
       isLocating: false,
       clearLocationMessage: true,
       cameraRequestId: state.cameraRequestId + 1,
+      clearCameraTargetBounds: true,
       cameraTargetLon: lon,
       cameraTargetLat: lat,
       cameraTargetZoom: zoom,

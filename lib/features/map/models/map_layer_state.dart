@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/core/models/geo_bbox.dart';
 import 'package:gmw_mobile/features/map/services/map_session_storage.dart';
 
 /// Basemap visual mode selectable in the Layers bottom sheet.
@@ -138,6 +139,7 @@ class MapState {
     this.cameraTargetLon,
     this.cameraTargetLat,
     this.cameraTargetZoom,
+    this.cameraTargetBounds,
     this.northResetRequestId = 0,
     this.savedCamera,
   });
@@ -159,6 +161,7 @@ class MapState {
   final double? cameraTargetLon;
   final double? cameraTargetLat;
   final double? cameraTargetZoom;
+  final GeoBbox? cameraTargetBounds;
 
   /// Monotonically incremented whenever the user taps the North Arrow to reset
   /// camera bearing and pitch back to North-up while keeping center & zoom.
@@ -206,6 +209,8 @@ class MapState {
     double? cameraTargetLon,
     double? cameraTargetLat,
     double? cameraTargetZoom,
+    GeoBbox? cameraTargetBounds,
+    bool clearCameraTargetBounds = false,
     int? northResetRequestId,
     SavedMapCamera? savedCamera,
   }) {
@@ -225,6 +230,9 @@ class MapState {
       cameraTargetLon: cameraTargetLon ?? this.cameraTargetLon,
       cameraTargetLat: cameraTargetLat ?? this.cameraTargetLat,
       cameraTargetZoom: cameraTargetZoom ?? this.cameraTargetZoom,
+      cameraTargetBounds: clearCameraTargetBounds
+          ? null
+          : (cameraTargetBounds ?? this.cameraTargetBounds),
       northResetRequestId: northResetRequestId ?? this.northResetRequestId,
       savedCamera: savedCamera ?? this.savedCamera,
     );

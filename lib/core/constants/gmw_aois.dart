@@ -14,6 +14,10 @@ class AreaOfInterest {
     this.minLat,
     this.maxLon,
     this.maxLat,
+    this.mangroveMinLon,
+    this.mangroveMinLat,
+    this.mangroveMaxLon,
+    this.mangroveMaxLat,
     required this.defaultZoom,
     required this.extentLabel,
     required this.extentDeltaLabel,
@@ -38,12 +42,49 @@ class AreaOfInterest {
   final double? minLat;
   final double? maxLon;
   final double? maxLat;
+  final double? mangroveMinLon;
+  final double? mangroveMinLat;
+  final double? mangroveMaxLon;
+  final double? mangroveMaxLat;
   final double defaultZoom;
 
   double get west => minLon ?? (lon - 0.25);
   double get south => minLat ?? (lat - 0.20);
   double get east => maxLon ?? (lon + 0.25);
   double get north => maxLat ?? (lat + 0.20);
+
+  bool get hasMangroveBbox =>
+      mangroveMinLon != null &&
+      mangroveMinLat != null &&
+      mangroveMaxLon != null &&
+      mangroveMaxLat != null;
+
+  /// Bounding box used for camera navigation: prefers the 2025 coastal
+  /// mangrove extent bbox when available, falling back to full-country bounds.
+  ({double west, double south, double east, double north}) get navigationBbox =>
+      hasMangroveBbox
+      ? (
+          west: mangroveMinLon!,
+          south: mangroveMinLat!,
+          east: mangroveMaxLon!,
+          north: mangroveMaxLat!,
+        )
+      : (west: west, south: south, east: east, north: north);
+
+  /// Center of [navigationBbox], handling antimeridian-crossing bboxes
+  /// where `west > east` (RFC 7946).
+  ({double lon, double lat}) get navigationCenter {
+    final b = navigationBbox;
+    final double centerLon;
+    if (b.west > b.east) {
+      final raw = (b.west + (b.east + 360.0)) / 2.0;
+      centerLon = raw > 180.0 ? raw - 360.0 : raw;
+    } else {
+      centerLon = (b.west + b.east) / 2.0;
+    }
+    return (lon: centerLon, lat: (b.south + b.north) / 2.0);
+  }
+
   final String extentLabel;
   final String extentDeltaLabel;
   final int recentAlerts;
@@ -69,6 +110,10 @@ class AreaOfInterest {
     'minLat': minLat,
     'maxLon': maxLon,
     'maxLat': maxLat,
+    'mangroveMinLon': mangroveMinLon,
+    'mangroveMinLat': mangroveMinLat,
+    'mangroveMaxLon': mangroveMaxLon,
+    'mangroveMaxLat': mangroveMaxLat,
     'defaultZoom': defaultZoom,
     'extentLabel': extentLabel,
     'extentDeltaLabel': extentDeltaLabel,
@@ -97,6 +142,10 @@ class AreaOfInterest {
       minLat: (json['minLat'] as num?)?.toDouble(),
       maxLon: (json['maxLon'] as num?)?.toDouble(),
       maxLat: (json['maxLat'] as num?)?.toDouble(),
+      mangroveMinLon: (json['mangroveMinLon'] as num?)?.toDouble(),
+      mangroveMinLat: (json['mangroveMinLat'] as num?)?.toDouble(),
+      mangroveMaxLon: (json['mangroveMaxLon'] as num?)?.toDouble(),
+      mangroveMaxLat: (json['mangroveMaxLat'] as num?)?.toDouble(),
       defaultZoom:
           (json['defaultZoom'] as num?)?.toDouble() ??
           gmwDefaultBangladeshAoi.defaultZoom,
@@ -129,6 +178,10 @@ const AreaOfInterest gmwDefaultBangladeshAoi = AreaOfInterest(
   minLat: 20.7,
   maxLon: 92.4,
   maxLat: 23.0,
+  mangroveMinLon: 88.9873,
+  mangroveMinLat: 20.5907,
+  mangroveMaxLon: 92.3363,
+  mangroveMaxLat: 22.8041,
   defaultZoom: 7.5,
   extentLabel: '428,101 ha',
   extentDeltaLabel: '',
