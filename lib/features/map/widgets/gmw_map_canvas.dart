@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/features/custom_area/providers/custom_area_provider.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
@@ -655,6 +656,18 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       _applyLayerProperties(ref.read(mapStateProvider), next);
     });
 
+    ref.listen<CustomAreaDrawState>(customAreaDrawProvider, (_, next) {
+      _updateCustomDrawGeoJson(next);
+    });
+
+    ref.listen(customAreasProvider, (_, _) {
+      _updateActiveCustomAreaGeoJson();
+    });
+
+    ref.listen<String>(mapStateProvider.select((s) => s.activeAoi.id), (_, _) {
+      _updateActiveCustomAreaGeoJson();
+    });
+
     final isExporting = ref.watch(
       changeAnimationExportProvider.select((s) => s.isExporting),
     );
@@ -676,7 +689,49 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       onStyleLoaded: (style) {
         _styleController = style;
         _applyLayerProperties(ref.read(mapStateProvider));
+        _updateActiveCustomAreaGeoJson();
+        _updateCustomDrawGeoJson(ref.read(customAreaDrawProvider));
         _captureVisibleBounds();
+      },
+      onClick: (event) {
+        final draw = ref.read(customAreaDrawProvider);
+        if (!draw.isDrawing) return;
+        final pt = (lon: event.point.lon, lat: event.point.lat);
+        final notifier = ref.read(customAreaDrawProvider.notifier);
+        if (draw.mode == CustomAreaDrawMode.polygon) {
+          notifier.addPolygonVertex(pt);
+        } else if (draw.mode == CustomAreaDrawMode.bbox) {
+          if (draw.bboxCorner1 == null || draw.bboxCorner2 != null) {
+            notifier.setBboxCorner1(pt);
+          } else {
+            notifier.setBboxCorner2(pt);
+          }
+        }
+      },
+      onDragStart: (event) {
+        final draw = ref.read(customAreaDrawProvider);
+        if (draw.mode != CustomAreaDrawMode.bbox) return;
+        event.preventDefault();
+        final pt = (lon: event.point.lon, lat: event.point.lat);
+        ref.read(customAreaDrawProvider.notifier)
+          ..setBboxCorner1(pt)
+          ..setBboxCorner2(pt);
+      },
+      onDrag: (event) {
+        final draw = ref.read(customAreaDrawProvider);
+        if (draw.mode != CustomAreaDrawMode.bbox) return;
+        ref.read(customAreaDrawProvider.notifier).setBboxCorner2((
+          lon: event.point.lon,
+          lat: event.point.lat,
+        ));
+      },
+      onDragEnd: (event) {
+        final draw = ref.read(customAreaDrawProvider);
+        if (draw.mode != CustomAreaDrawMode.bbox) return;
+        ref.read(customAreaDrawProvider.notifier).setBboxCorner2((
+          lon: event.point.lon,
+          lat: event.point.lat,
+        ));
       },
       onCameraMove: (event) {
         ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
@@ -925,6 +980,41 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           _nextRenderFrameCompleter = null;
         }
       },
+    );
+  }
+
+  void _updateActiveCustomAreaGeoJson() {
+    final style = _styleController;
+    if (style == null ||
+        style.sources[MapStyleBuilder.customAreaSourceId] == null) {
+      return;
+    }
+    final activeAoi = ref.read(mapStateProvider).activeAoi;
+    final areas = ref.read(customAreasProvider);
+    final custom = findActiveCustomArea(areas, activeAoi);
+    unawaited(
+      style.sources.updateGeoJsonData(
+        MapStyleBuilder.customAreaSourceId,
+        GeoJsonData.json(
+          MapStyleBuilder.buildCustomAreaFeatureCollection(custom?.geometry),
+        ),
+      ),
+    );
+  }
+
+  void _updateCustomDrawGeoJson(CustomAreaDrawState drawState) {
+    final style = _styleController;
+    if (style == null ||
+        style.sources[MapStyleBuilder.customDrawSourceId] == null) {
+      return;
+    }
+    unawaited(
+      style.sources.updateGeoJsonData(
+        MapStyleBuilder.customDrawSourceId,
+        GeoJsonData.json(
+          MapStyleBuilder.buildCustomDrawFeatureCollection(drawState),
+        ),
+      ),
     );
   }
 

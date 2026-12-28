@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
+import 'package:gmw_mobile/features/custom_area/providers/custom_area_provider.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
@@ -44,13 +45,13 @@ final offlineCountriesProvider = FutureProvider<List<AreaOfInterest>>((
 });
 
 final activeAoiStatsProvider = FutureProvider<AoiStatsSnapshot?>((ref) async {
-  final db = await ref.watch(statsDatabaseProvider.future);
   final queryKey = ref.watch(
     mapStateProvider.select((s) {
       final extentConfig = s.layer(GmwLayerId.mangroveExtent);
       final changeConfig = s.layer(GmwLayerId.mangroveChange);
       final alertsConfig = s.layer(GmwLayerId.deforestationAlerts);
       return (
+        activeAoi: s.activeAoi,
         aoiId: s.activeAoi.id,
         extentPeriod: extentConfig.primaryPeriodValue,
         changeStart: changeConfig.primaryPeriodValue,
@@ -65,6 +66,22 @@ final activeAoiStatsProvider = FutureProvider<AoiStatsSnapshot?>((ref) async {
   final startYear = _parseYear(queryKey.changeStart, fallback: 1985);
   final endYear = _parseYear(queryKey.changeEnd, fallback: 2025);
 
+  if (queryKey.activeAoi.isCustom) {
+    final customAreas = ref.watch(customAreasProvider);
+    final custom = findActiveCustomArea(customAreas, queryKey.activeAoi);
+    if (custom != null) {
+      return custom.analysis.toStatsSnapshot(
+        aoi: queryKey.activeAoi,
+        extentYear: extentYear,
+        netChangeStartYear: startYear,
+        netChangeEndYear: endYear,
+        alertRefMonth: queryKey.alertsStart ?? 'Jan 2026',
+        alertTargetMonth: queryKey.alertsEnd ?? 'Oct 2026',
+      );
+    }
+  }
+
+  final db = await ref.watch(statsDatabaseProvider.future);
   return db.getStatsForAoi(
     aoiId: queryKey.aoiId,
     extentYear: extentYear,

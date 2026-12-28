@@ -106,3 +106,27 @@ Future<StatsDbHandle> replaceStatsDbWithBytes({
   final db = sqlite3.open(targetFile.path, mode: OpenMode.readOnly);
   return (db: db, path: targetFile.path);
 }
+
+int _tempDbCounter = 0;
+
+/// Opens an arbitrary SQLite byte buffer (such as a `.gpkg` GeoPackage) in
+/// read-only mode, executes [action], and cleans up temporary resources.
+Future<T> withReadOnlySqliteBytes<T>(
+  Uint8List bytes,
+  T Function(CommonDatabase db) action,
+) async {
+  final uniqueId =
+      '${DateTime.now().microsecondsSinceEpoch}_${_tempDbCounter++}';
+  final tmpFile = File(p.join(Directory.systemTemp.path, 'gmw_$uniqueId.gpkg'));
+  await tmpFile.writeAsBytes(bytes, flush: true);
+  Database? db;
+  try {
+    db = sqlite3.open(tmpFile.path, mode: OpenMode.readOnly);
+    return action(db);
+  } finally {
+    db?.close();
+    if (await tmpFile.exists()) {
+      await tmpFile.delete();
+    }
+  }
+}

@@ -660,6 +660,13 @@ class MapStateNotifier extends Notifier<MapState> {
     );
   }
 
+  /// Updates the active AOI's metadata (e.g. after renaming a custom area)
+  /// without triggering a camera move.
+  void replaceActiveAoiMetadata(AreaOfInterest aoi) {
+    if (state.activeAoi.id != aoi.id) return;
+    state = state.copyWith(activeAoi: aoi);
+  }
+
   void updateCamera(SavedMapCamera camera) {
     if (state.savedCamera == camera) return;
     state = state.copyWith(savedCamera: camera);
