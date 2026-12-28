@@ -71,6 +71,23 @@ final mapCenterProvider =
       MapCenterNotifier.new,
     );
 
+/// High-frequency live map zoom level for computing the PDF report's
+/// approximate scale bar without rebuilding all of [mapStateProvider].
+class MapZoomNotifier extends Notifier<double?> {
+  @override
+  double? build() => ref.read(initialAppSessionProvider)?.camera?.zoom;
+
+  void update(double zoom) {
+    final current = state;
+    if (current != null && (current - zoom).abs() < 0.05) return;
+    state = zoom;
+  }
+}
+
+final mapZoomProvider = NotifierProvider<MapZoomNotifier, double?>(
+  MapZoomNotifier.new,
+);
+
 class MapStateNotifier extends Notifier<MapState> {
   static const BasemapConfig _basemapConfig = BasemapConfig.fromEnvironment();
   static const MonthYear defaultAlertMinMonth = MonthYear(2020, 1);

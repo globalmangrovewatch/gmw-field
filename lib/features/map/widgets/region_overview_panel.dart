@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/constants/gmw_aois.dart';
@@ -11,6 +12,7 @@ import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/widgets/period_selector.dart';
 import 'package:gmw_mobile/features/stats/models/aoi_stats_snapshot.dart';
 import 'package:gmw_mobile/features/stats/providers/stats_provider.dart';
+import 'package:gmw_mobile/features/stats/services/gmw_pdf_report_exporter.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Rounds a positive value up tightly to the next clean decimal step so charts
@@ -50,7 +52,6 @@ double _niceGridStep(double span, {int targetDivisions = 4}) {
 
 /// Tight asymmetric `[yMin, yMax]` bounds (anchored to include `0`) for the
 /// Mangrove Net Change chart.
-@visibleForTesting
 ({double yMin, double yMax}) computeTightNetChangeAxisBounds({
   required double rawMin,
   required double rawMax,
@@ -64,7 +65,6 @@ double _niceGridStep(double span, {int targetDivisions = 4}) {
 }
 
 /// Tight upper y-axis bound for the Mangrove Disturbance Alerts chart.
-@visibleForTesting
 double computeTightAlertsYMax(int maxCount) {
   if (maxCount <= 0) return 10.0;
   return _tightCeil(maxCount.toDouble());
@@ -87,6 +87,7 @@ class RegionOverviewPanel extends ConsumerWidget {
     final layerOrder = ref.watch(mapStateProvider.select((s) => s.layerOrder));
     final layers = ref.watch(mapStateProvider.select((s) => s.layers));
     final statsSnapshot = ref.watch(activeAoiStatsProvider).asData?.value;
+    final isExportingReport = ref.watch(reportExportingProvider);
 
     final showMonthlyMosaics =
         !kIsWeb || const BasemapConfig.fromEnvironment().hasPlanetTfoApiKey;
@@ -120,6 +121,27 @@ class RegionOverviewPanel extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: GmwSpacing.gutterMd),
+        Builder(
+          builder: (buttonContext) => FilledButton.icon(
+            key: const Key('btn_download_report'),
+            onPressed: isExportingReport
+                ? null
+                : () => unawaited(_handleDownloadReport(buttonContext, ref)),
+            icon: isExportingReport
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.picture_as_pdf_outlined),
+            label: Text(
+              isExportingReport ? 'Generating Report…' : 'Download Report',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(height: GmwSpacing.gutterMd),
         if (displayedLayers.isEmpty)
           Container(
             padding: const EdgeInsets.all(GmwSpacing.gutterLg),
@@ -147,6 +169,40 @@ class RegionOverviewPanel extends ConsumerWidget {
           ],
       ],
     );
+  }
+
+  Future<void> _handleDownloadReport(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box != null && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+
+    try {
+      final result = await GmwPdfReportExporter.exportReport(
+        ref: ref,
+        sharePositionOrigin: origin,
+      );
+      final sizeKb = (result.sizeBytes / 1024).round();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Report ready: ${result.outcome.savedLabel} ($sizeKb KB)',
+            ),
+          ),
+        );
+    } catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Could not generate report: $error')),
+        );
+    }
   }
 }
 

@@ -517,12 +517,14 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       },
       onCameraMove: (event) {
         ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
+        ref.read(mapZoomProvider.notifier).update(event.camera.zoom);
         ref
             .read(mapCenterProvider.notifier)
             .update(lon: event.camera.center.lon, lat: event.camera.center.lat);
       },
       onCameraMoveEnd: (event) {
         ref.read(mapBearingProvider.notifier).update(event.camera.bearing);
+        ref.read(mapZoomProvider.notifier).update(event.camera.zoom);
         ref
             .read(mapCenterProvider.notifier)
             .update(lon: event.camera.center.lon, lat: event.camera.center.lat);
@@ -548,6 +550,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
       ref.read(visibleMapBoundsProvider.notifier).update(bbox);
 
       final cam = controller.getCamera();
+      ref.read(mapZoomProvider.notifier).update(cam.zoom);
       ref
           .read(mapCenterProvider.notifier)
           .update(lon: cam.center.lon, lat: cam.center.lat);
