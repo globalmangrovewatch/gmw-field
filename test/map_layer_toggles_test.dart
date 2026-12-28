@@ -254,7 +254,7 @@ void main() {
       );
       await tester.tap(offlineTabFinder);
       await tester.pumpAndSettle();
-      expect(find.text('Download'), findsAtLeastNWidgets(2));
+      expect(find.text('Download'), findsOneWidget);
       expect(find.byKey(const Key('offline_empty_state')), findsOneWidget);
       expect(find.byKey(const Key('btn_download_country')), findsOneWidget);
     },

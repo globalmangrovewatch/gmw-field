@@ -35,10 +35,8 @@ class LayersPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Map Layers', style: theme.textTheme.headlineLarge),
-        const SizedBox(height: GmwSpacing.gutterXs),
         Text(
-          'Toggle datasets and adjust overlay opacity',
+          'Toggle datasets and layer opacity',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
           ),

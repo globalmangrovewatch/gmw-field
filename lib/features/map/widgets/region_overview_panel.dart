@@ -110,6 +110,13 @@ class RegionOverviewPanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Analytics and reports',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: GmwSpacing.gutterXs),
         const _LiveCenterCoordsHeader(),
         const SizedBox(height: GmwSpacing.gutterSm),
         Divider(height: 1, color: scheme.outlineVariant),

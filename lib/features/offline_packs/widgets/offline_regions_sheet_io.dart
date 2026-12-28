@@ -37,23 +37,16 @@ class OfflineRegionsSheet extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Download', style: theme.textTheme.headlineLarge),
-                  const SizedBox(height: GmwSpacing.gutterXs),
-                  Text(
-                    packs.isEmpty
-                        ? 'No countries cached offline'
-                        : '${OfflinePack.formatBytes(totalBytes)} cached · ${packs.length} $countryWord',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              child: Text(
+                packs.isEmpty
+                    ? 'No countries cached offline'
+                    : '${OfflinePack.formatBytes(totalBytes)} cached · ${packs.length} $countryWord',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
             IconButton(
