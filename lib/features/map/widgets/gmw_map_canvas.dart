@@ -47,6 +47,26 @@ class GmwMapCanvas extends ConsumerStatefulWidget {
   final LocalDataCatalog catalog;
   final MapStyleBuilder styleBuilder;
 
+  /// Resolves the effective [ConnectivityStatus] passed to [MapStyleBuilder].
+  ///
+  /// When a session has already loaded an online style and drops offline
+  /// without a downloaded pack covering the active AOI, keeps the loaded
+  /// online style mounted so on-screen layers do not disappear and MapLibre
+  /// continues serving cached tiles from memory/HTTP cache.
+  static ConnectivityStatus resolveEffectiveStyleConnectivity({
+    required ConnectivityStatus connectivity,
+    required bool hasLoadedOnlineStyle,
+    required ResolvedOfflineSources offlineSources,
+    required bool activeAoiHasOfflinePack,
+  }) {
+    if (connectivity == ConnectivityStatus.offline &&
+        hasLoadedOnlineStyle &&
+        (!activeAoiHasOfflinePack || offlineSources.isEmpty)) {
+      return ConnectivityStatus.online;
+    }
+    return connectivity;
+  }
+
   @override
   ConsumerState<GmwMapCanvas> createState() => _GmwMapCanvasState();
 }
@@ -70,6 +90,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   int _loadedPlanetMosaicsCount = 0;
   String? _loadedCatalogUrl;
   ConnectivityStatus _loadedConnectivity = ConnectivityService.initialStatus;
+  bool _hasLoadedOnlineStyle = false;
   ResolvedOfflineSources _loadedOfflineSources = const ResolvedOfflineSources();
   int _lastHandledCameraRequestId = 0;
   int _lastHandledNorthResetRequestId = 0;
@@ -121,14 +142,24 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     _loadedPlanetMosaicsCount = planetMosaics.length;
     _loadedCatalogUrl = portolan?.catalogUrl;
     _loadedOfflineSources = offlineSources;
-    _loadedConnectivity = connectivity;
+    _hasLoadedOnlineStyle = connectivity == ConnectivityStatus.online;
+    final effectiveConnectivity =
+        GmwMapCanvas.resolveEffectiveStyleConnectivity(
+          connectivity: connectivity,
+          hasLoadedOnlineStyle: _hasLoadedOnlineStyle,
+          offlineSources: offlineSources,
+          activeAoiHasOfflinePack: _hasOfflinePackForActiveAoi(
+            initialState.activeAoi.id,
+          ),
+        );
+    _loadedConnectivity = effectiveConnectivity;
     _styleJson = widget.styleBuilder.buildStyleJson(
       widget.catalog,
       initialState,
       portolanCatalog: portolan,
       planetMosaics: planetMosaics,
       offlineSources: offlineSources,
-      connectivity: connectivity,
+      connectivity: effectiveConnectivity,
       animation: ref.read(changeAnimationProvider),
     );
     if (portolan != null || planetMosaics.isNotEmpty) {
@@ -142,6 +173,12 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         }
       });
     }
+  }
+
+  bool _hasOfflinePackForActiveAoi(String activeAoiId) {
+    final packs = ref.read(offlinePacksProvider).asData?.value;
+    if (packs == null || packs.isEmpty) return false;
+    return packs.any((pack) => pack.aoiId == activeAoiId);
   }
 
   void _syncCatalogTemporalBounds(PortolanCatalog? catalog) {
@@ -184,6 +221,18 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
     final sentinel2Period = mapState
         .layer(GmwLayerId.sentinel2Cloudless)
         .primaryPeriodValue;
+    if (connectivity == ConnectivityStatus.online) {
+      _hasLoadedOnlineStyle = true;
+    }
+    final effectiveConnectivity =
+        GmwMapCanvas.resolveEffectiveStyleConnectivity(
+          connectivity: connectivity,
+          hasLoadedOnlineStyle: _hasLoadedOnlineStyle,
+          offlineSources: offlineSources,
+          activeAoiHasOfflinePack: _hasOfflinePackForActiveAoi(
+            mapState.activeAoi.id,
+          ),
+        );
     final styleNotLoadedYet = _styleController == null;
     final filterOrUserChanged =
         changeStart != _loadedChangeStart ||
@@ -201,7 +250,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         sentinel2Period != _loadedSentinel2Period ||
         planetMosaics.length != _loadedPlanetMosaicsCount ||
         portolan?.catalogUrl != _loadedCatalogUrl ||
-        connectivity != _loadedConnectivity ||
+        effectiveConnectivity != _loadedConnectivity ||
         offlineSources != _loadedOfflineSources ||
         (styleNotLoadedYet && filterOrUserChanged);
 
@@ -220,7 +269,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         _loadedUserLat = mapState.userLat;
         _loadedPlanetMosaicsCount = planetMosaics.length;
         _loadedCatalogUrl = portolan?.catalogUrl;
-        _loadedConnectivity = connectivity;
+        _loadedConnectivity = effectiveConnectivity;
         _loadedOfflineSources = offlineSources;
         _styleJson = widget.styleBuilder.buildStyleJson(
           widget.catalog,
@@ -228,7 +277,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           portolanCatalog: portolan,
           planetMosaics: planetMosaics,
           offlineSources: offlineSources,
-          connectivity: connectivity,
+          connectivity: effectiveConnectivity,
           animation: ref.read(changeAnimationProvider),
         );
       });

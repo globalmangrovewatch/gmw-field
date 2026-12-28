@@ -10,6 +10,7 @@ import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
 import 'package:gmw_mobile/features/map/services/map_style_builder.dart';
+import 'package:gmw_mobile/features/map/widgets/gmw_map_canvas.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
 import 'package:gmw_mobile/features/mosaics/models/planet_tfo_mosaic.dart';
 import 'package:gmw_mobile/features/offline_packs/models/offline_pack.dart';
@@ -1478,5 +1479,74 @@ void main() {
     expect(a, equals(b));
     expect(a.hashCode, equals(b.hashCode));
     expect(a, isNot(equals(c)));
+  });
+
+  test('GmwMapCanvas.resolveEffectiveStyleConnectivity preserves loaded online style on offline drop unless active AOI has a downloaded pack', () {
+    const emptyOffline = ResolvedOfflineSources();
+    const nonEmptyOffline = ResolvedOfflineSources(
+      extentByYear: {
+        2025: LocalPmTilesSource(
+          uri: 'pmtiles://file:///tmp/bgd_extent_2025.pmtiles',
+          sourceLayer: 'gmw_v4112_2025',
+        ),
+      },
+    );
+
+    // Cold boot offline stays offline (no remote requests).
+    expect(
+      GmwMapCanvas.resolveEffectiveStyleConnectivity(
+        connectivity: ConnectivityStatus.offline,
+        hasLoadedOnlineStyle: false,
+        offlineSources: emptyOffline,
+        activeAoiHasOfflinePack: false,
+      ),
+      ConnectivityStatus.offline,
+    );
+
+    // Online -> offline with NO downloaded packs keeps online style & cache.
+    expect(
+      GmwMapCanvas.resolveEffectiveStyleConnectivity(
+        connectivity: ConnectivityStatus.offline,
+        hasLoadedOnlineStyle: true,
+        offlineSources: emptyOffline,
+        activeAoiHasOfflinePack: false,
+      ),
+      ConnectivityStatus.online,
+    );
+
+    // Online -> offline while viewing a non-downloaded country (even if
+    // another country is downloaded) keeps online style & cache intact.
+    expect(
+      GmwMapCanvas.resolveEffectiveStyleConnectivity(
+        connectivity: ConnectivityStatus.offline,
+        hasLoadedOnlineStyle: true,
+        offlineSources: nonEmptyOffline,
+        activeAoiHasOfflinePack: false,
+      ),
+      ConnectivityStatus.online,
+    );
+
+    // Online -> offline while viewing a downloaded country switches to
+    // local offline PMTiles cleanly.
+    expect(
+      GmwMapCanvas.resolveEffectiveStyleConnectivity(
+        connectivity: ConnectivityStatus.offline,
+        hasLoadedOnlineStyle: true,
+        offlineSources: nonEmptyOffline,
+        activeAoiHasOfflinePack: true,
+      ),
+      ConnectivityStatus.offline,
+    );
+
+    // Online always stays online.
+    expect(
+      GmwMapCanvas.resolveEffectiveStyleConnectivity(
+        connectivity: ConnectivityStatus.online,
+        hasLoadedOnlineStyle: true,
+        offlineSources: nonEmptyOffline,
+        activeAoiHasOfflinePack: true,
+      ),
+      ConnectivityStatus.online,
+    );
   });
 }
