@@ -217,6 +217,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
+        // Prevent the soft keyboard from shrinking the MapLibre surface
+        // (which wastes ImageReaders and shrinks fitBounds height mid-tap).
+        resizeToAvoidBottomInset: false,
         body: LayoutBuilder(
           builder: (context, constraints) {
             final screenHeight = constraints.maxHeight;

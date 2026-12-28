@@ -335,6 +335,20 @@ void main() {
 
     notifier.setUserLocation(lon: 13.23, lat: -8.84, zoom: 12.0);
     expect(container.read(mapStateProvider).cameraTargetBounds, isNull);
+
+    // Camera padding stays strictly below map height/width even when viewport
+    // shrinks (e.g. split-screen or soft keyboard).
+    final shrunkPadding = computeCameraPaddingForViewport(
+      viewportSize: const Size(411.0, 520.0),
+      mediaPadding: const EdgeInsets.only(top: 50.0, bottom: 24.0),
+    );
+    expect(shrunkPadding.vertical, lessThanOrEqualTo(520.0 * 0.65 + 0.01));
+    expect(shrunkPadding.horizontal, lessThanOrEqualTo(411.0 * 0.65 + 0.01));
+    final tinyPadding = computeCameraPaddingForViewport(
+      viewportSize: const Size(100.0, 80.0),
+      mediaPadding: EdgeInsets.zero,
+    );
+    expect(tinyPadding, EdgeInsets.zero);
   });
 
   testWidgets(

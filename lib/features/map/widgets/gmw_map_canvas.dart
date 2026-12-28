@@ -23,6 +23,54 @@ import 'package:gmw_mobile/features/portolan/providers/portolan_provider.dart';
 import 'package:maplibre/maplibre.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Computes safe viewport padding for `CameraUpdate.bounds` so coastal
+/// mangroves clear the desktop left sidebar or mobile bottom sheet while
+/// guaranteeing `padding.horizontal < width` and `padding.vertical < height`.
+EdgeInsets computeCameraPaddingForViewport({
+  required Size viewportSize,
+  required EdgeInsets mediaPadding,
+}) {
+  final width = viewportSize.width;
+  final height = viewportSize.height;
+  if (width < 120.0 || height < 120.0) {
+    return EdgeInsets.zero;
+  }
+
+  double left;
+  double right;
+  double top;
+  double bottom;
+  if (width >= 768.0) {
+    left = math.min(436.0, width * 0.45);
+    right = math.min(72.0, width * 0.1);
+    top = 48.0;
+    bottom = 64.0;
+  } else {
+    left = 28.0;
+    right = 28.0;
+    top = mediaPadding.top + 84.0;
+    bottom = (height * 0.36) + 52.0;
+  }
+
+  final maxHorizontal = width * 0.65;
+  final horizontal = left + right;
+  if (horizontal > maxHorizontal && horizontal > 0) {
+    final scale = maxHorizontal / horizontal;
+    left *= scale;
+    right *= scale;
+  }
+
+  final maxVertical = height * 0.65;
+  final vertical = top + bottom;
+  if (vertical > maxVertical && vertical > 0) {
+    final scale = maxVertical / vertical;
+    top *= scale;
+    bottom *= scale;
+  }
+
+  return EdgeInsets.fromLTRB(left, top, right, bottom);
+}
+
 /// Builds a [CameraUpdate] fitting [bounds] into the visible map viewport.
 ///
 /// Handles antimeridian-crossing bounding boxes (`west > east`, RFC 7946, such
@@ -359,16 +407,49 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
   }
 
   EdgeInsets _cameraPaddingForViewport(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final mediaPadding = MediaQuery.paddingOf(context);
-    if (size.width >= 768.0) {
-      final left = math.min(436.0, size.width * 0.45);
-      final right = math.min(72.0, size.width * 0.1);
-      return EdgeInsets.fromLTRB(left, 48.0, right, 64.0);
+    final box = context.findRenderObject();
+    final viewportSize = (box is RenderBox && box.hasSize)
+        ? box.size
+        : MediaQuery.sizeOf(context);
+    return computeCameraPaddingForViewport(
+      viewportSize: viewportSize,
+      mediaPadding: MediaQuery.paddingOf(context),
+    );
+  }
+
+  Future<void> _animateCameraToBounds(
+    GeoBbox bounds, {
+    required double fallbackLon,
+    required double fallbackLat,
+    required double? fallbackZoom,
+  }) async {
+    final controller = _mapController;
+    if (controller == null || !mounted) return;
+    final padding = _cameraPaddingForViewport(context);
+    try {
+      await controller.animateCamera(
+        buildCameraUpdateForBounds(bounds, padding: padding, maxZoom: 12.5),
+        animation: const CameraAnimation.ease(
+          duration: Duration(milliseconds: 650),
+        ),
+      );
+    } catch (error) {
+      debugPrint('MapLibre bounds animation failed, falling back: $error');
+      if (!mounted) return;
+      try {
+        await controller.animateCamera(
+          CameraUpdate.position(
+            center: Geographic(lon: fallbackLon, lat: fallbackLat),
+            zoom: fallbackZoom,
+          ),
+          animation: const CameraAnimation.ease(
+            duration: Duration(milliseconds: 650),
+          ),
+        );
+      } catch (_) {
+        // Ignore if map was disposed mid-animation.
+      }
     }
-    final top = math.min(mediaPadding.top + 84.0, size.height * 0.25);
-    final bottom = math.min((size.height * 0.36) + 52.0, size.height * 0.5);
-    return EdgeInsets.fromLTRB(28.0, top, 28.0, bottom);
   }
 
   @override
@@ -403,15 +484,13 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
         if (next.cameraTargetBounds != null) {
           _lastHandledCameraRequestId = next.cameraRequestId;
           unawaited(
-            _mapController?.animateCamera(
-              buildCameraUpdateForBounds(
-                next.cameraTargetBounds!,
-                padding: _cameraPaddingForViewport(context),
-                maxZoom: 12.5,
-              ),
-              animation: const CameraAnimation.ease(
-                duration: Duration(milliseconds: 650),
-              ),
+            _animateCameraToBounds(
+              next.cameraTargetBounds!,
+              fallbackLon:
+                  next.cameraTargetLon ?? next.activeAoi.navigationCenter.lon,
+              fallbackLat:
+                  next.cameraTargetLat ?? next.activeAoi.navigationCenter.lat,
+              fallbackZoom: next.cameraTargetZoom ?? next.activeAoi.defaultZoom,
             ),
           );
         } else if (next.cameraTargetLon != null &&
