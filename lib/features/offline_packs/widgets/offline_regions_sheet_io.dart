@@ -69,18 +69,29 @@ class OfflineRegionsSheet extends ConsumerWidget {
         const SizedBox(height: GmwSpacing.gutterMd),
         FilledButton.icon(
           key: const Key('btn_download_country'),
-          onPressed: downloadState.isDownloading
+          onPressed: downloadState.isDownloading || activeAoi.isCustom
               ? null
               : () => unawaited(_showDownloadCountryDialog(context, ref)),
           icon: const Icon(Icons.download_for_offline_outlined),
           label: Text(
             downloadState.isDownloading
                 ? 'Updating ${downloadState.packName ?? "Country"}…'
+                : activeAoi.isCustom
+                ? 'Download Country'
                 : 'Download ${activeAoi.name}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (activeAoi.isCustom) ...[
+          const SizedBox(height: GmwSpacing.gutterXs),
+          Text(
+            'Select a country to download an offline pack.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         if (isNewCountryDownload) ...[
           const SizedBox(height: GmwSpacing.gutterMd),
           _DownloadProgressBanner(downloadState: downloadState),

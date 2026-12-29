@@ -30,6 +30,7 @@ class AreaOfInterest {
     required this.biodiversitySubtitle,
     required this.speciesCount,
     required this.isCachedOffline,
+    this.isCustom = false,
   });
 
   final String id;
@@ -98,6 +99,7 @@ class AreaOfInterest {
   final String biodiversitySubtitle;
   final int speciesCount;
   final bool isCachedOffline;
+  final bool isCustom;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -126,6 +128,7 @@ class AreaOfInterest {
     'biodiversitySubtitle': biodiversitySubtitle,
     'speciesCount': speciesCount,
     'isCachedOffline': isCachedOffline,
+    'isCustom': isCustom,
   };
 
   factory AreaOfInterest.fromJson(Map<String, Object?> json) {
@@ -162,6 +165,7 @@ class AreaOfInterest {
       biodiversitySubtitle: json['biodiversitySubtitle'] as String? ?? '',
       speciesCount: (json['speciesCount'] as num?)?.toInt() ?? 0,
       isCachedOffline: json['isCachedOffline'] as bool? ?? false,
+      isCustom: json['isCustom'] as bool? ?? false,
     );
   }
 }

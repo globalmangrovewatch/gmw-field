@@ -91,3 +91,26 @@ Future<StatsDbHandle> replaceStatsDbWithBytes({
   final db = sqlite.open(_vfsDbPath, mode: OpenMode.readOnly);
   return (db: db, path: 'wasm://$_vfsDbPath');
 }
+
+int _tempVfsCounter = 0;
+
+/// Opens an arbitrary SQLite byte buffer (such as a `.gpkg` GeoPackage) in
+/// read-only mode via the cached `sqlite3.wasm` VFS, executes [action], and
+/// deletes the temporary VFS entry.
+Future<T> withReadOnlySqliteBytes<T>(
+  Uint8List bytes,
+  T Function(CommonDatabase db) action,
+) async {
+  final (sqlite, vfs) = await _ensureWasmSqlite();
+  final vfsPath =
+      '/gpkg_${DateTime.now().microsecondsSinceEpoch}_${_tempVfsCounter++}.gpkg';
+  _writeVfsFile(vfs, vfsPath, bytes);
+  CommonDatabase? db;
+  try {
+    db = sqlite.open(vfsPath, mode: OpenMode.readOnly);
+    return action(db);
+  } finally {
+    db?.close();
+    vfs.xDelete(vfsPath, 0);
+  }
+}

@@ -8,6 +8,8 @@ import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/core/theme/gmw_tokens.dart';
+import 'package:gmw_mobile/features/custom_area/providers/custom_area_provider.dart';
+import 'package:gmw_mobile/features/custom_area/widgets/custom_area_widgets.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/providers/map_state_provider.dart';
@@ -200,10 +202,45 @@ class _MapScreenState extends ConsumerState<MapScreen>
       }
     });
 
+    ref.listen<bool>(customAreaDrawProvider.select((s) => s.isDrawing), (
+      previous,
+      next,
+    ) {
+      if (!(previous ?? false) && next && _sheetController.isAttached) {
+        if (_activeSheetScrollController?.hasClients ?? false) {
+          _activeSheetScrollController!.jumpTo(0.0);
+        }
+        unawaited(
+          _sheetController.animateTo(
+            _minSheetSize,
+            duration: GmwMotion.stateChangeDuration,
+            curve: GmwMotion.stateChangeCurve,
+          ),
+        );
+      }
+    });
+    ref.listen<String?>(
+      customAreaAnalysisProvider.select((s) => s.errorMessage),
+      (_, message) {
+        if (message != null && mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(message)));
+          ref.read(customAreaAnalysisProvider.notifier).clearError();
+        }
+      },
+    );
+
     final scheme = Theme.of(context).colorScheme;
     final catalogAsync = ref.watch(localDataCatalogProvider);
     final isAnimActive = ref.watch(
       changeAnimationProvider.select((s) => s.isActive),
+    );
+    final isDrawingCustom = ref.watch(
+      customAreaDrawProvider.select((s) => s.isDrawing),
+    );
+    final isAnalyzingCustom = ref.watch(
+      customAreaAnalysisProvider.select((s) => s.isRunning),
     );
     final activeTab = ref.watch(
       mapStateProvider.select((s) => s.activeSheetTab),
@@ -257,6 +294,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 GpsLocateButton(
                   isLocating: isLocating,
                   onPressed: () => unawaited(_handleLocateMe()),
+                ),
+                const SizedBox(height: GmwSpacing.gutterMd),
+                CustomAreaDrawButton(
+                  isDrawing: isDrawingCustom,
+                  onPressed: () =>
+                      unawaited(showCustomAreaActionSheet(context, ref)),
                 ),
               ],
             );
@@ -434,6 +477,28 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                       ),
                     ),
+
+                  // 2f. Floating Custom Area Draw Bar / Analysis Progress Banner
+                  if (isDrawingCustom || isAnalyzingCustom)
+                    AnimatedPositioned(
+                      duration: GmwMotion.stateChangeDuration,
+                      curve: GmwMotion.stateChangeCurve,
+                      left: _sidebarOpen
+                          ? GmwSpacing.pageMargin +
+                                _desktopSidebarWidth +
+                                GmwSpacing.pageMargin
+                          : GmwSpacing.pageMargin,
+                      right: GmwSpacing.pageMargin,
+                      bottom: bottomPadding + 52.0,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: isDrawingCustom
+                              ? const CustomAreaDrawBar()
+                              : const CustomAreaProgressBanner(),
+                        ),
+                      ),
+                    ),
                 ] else ...[
                   // 2. Top-right North Arrow & GPS Locate controls below search bar
                   Positioned(
@@ -466,6 +531,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           right: GmwSpacing.pageMargin,
                           bottom: clampedBottom,
                           child: const ChangeAnimationBar(),
+                        );
+                      }
+
+                      if (isDrawingCustom || isAnalyzingCustom) {
+                        return Positioned(
+                          left: GmwSpacing.pageMargin,
+                          right: GmwSpacing.pageMargin,
+                          bottom: clampedBottom,
+                          child: isDrawingCustom
+                              ? const CustomAreaDrawBar()
+                              : const CustomAreaProgressBanner(),
                         );
                       }
 

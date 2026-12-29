@@ -130,6 +130,39 @@ class GpsLocateButton extends StatelessWidget {
   }
 }
 
+/// 48x48dp floating button to draw or upload a custom area for analysis.
+class CustomAreaDrawButton extends StatelessWidget {
+  const CustomAreaDrawButton({
+    super.key,
+    required this.isDrawing,
+    required this.onPressed,
+  });
+
+  final bool isDrawing;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Semantics(
+      button: true,
+      label: 'Analyze custom area',
+      child: _FieldFab(
+        key: const Key('btn_custom_area_draw'),
+        tooltip: 'Analyze custom area',
+        backgroundColor: isDrawing
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerLowest,
+        foregroundColor: isDrawing ? scheme.primary : scheme.onSurface,
+        borderColor: isDrawing ? scheme.primary : scheme.outlineVariant,
+        onPressed: onPressed,
+        child: const Icon(Icons.polyline_outlined, size: 22),
+      ),
+    );
+  }
+}
+
 class _FieldFab extends StatelessWidget {
   const _FieldFab({
     super.key,

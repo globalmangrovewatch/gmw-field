@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:gmw_mobile/core/config/basemap_config.dart';
 import 'package:gmw_mobile/core/connectivity/connectivity_service.dart';
+import 'package:gmw_mobile/features/custom_area/models/custom_area.dart';
+import 'package:gmw_mobile/features/custom_area/providers/custom_area_provider.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/providers/change_animation_provider.dart';
 import 'package:gmw_mobile/features/map/utils/month_period.dart';
@@ -46,6 +48,8 @@ class MapStyleBuilder {
   static const String mosaicsSourceId = 'gmw_mosaics';
   static const String tidalMarshesSourceId = 'gmw_tidal_marshes';
   static const String sentinel2SourceId = 'gmw_s2_cloudless';
+  static const String customAreaSourceId = 'gmw_custom_area';
+  static const String customDrawSourceId = 'gmw_custom_draw';
   static const String userLocationSourceId = 'gmw_user_location';
 
   static const String extentFillLayerId = 'gmw-extent-fill';
@@ -550,6 +554,14 @@ class MapStyleBuilder {
           lat: state.userLat,
         ),
       },
+      customAreaSourceId: {
+        'type': 'geojson',
+        'data': buildCustomAreaFeatureCollection(null),
+      },
+      customDrawSourceId: {
+        'type': 'geojson',
+        'data': buildCustomDrawFeatureCollection(const CustomAreaDrawState()),
+      },
     };
 
     if (extent2020Src.isPmTiles) {
@@ -1042,6 +1054,77 @@ class MapStyleBuilder {
       });
     }
 
+    // 2c. Active Custom Area Boundary & Live Drawing Overlays
+    layers.addAll([
+      {
+        'id': 'gmw-custom-area-fill',
+        'type': 'fill',
+        'source': customAreaSourceId,
+        'paint': {'fill-color': '#00C5BD', 'fill-opacity': 0.08},
+      },
+      {
+        'id': 'gmw-custom-area-outline-halo',
+        'type': 'line',
+        'source': customAreaSourceId,
+        'paint': {
+          'line-color': '#FFFFFF',
+          'line-width': 4.5,
+          'line-opacity': 0.85,
+        },
+      },
+      {
+        'id': 'gmw-custom-area-outline',
+        'type': 'line',
+        'source': customAreaSourceId,
+        'paint': {'line-color': '#00C5BD', 'line-width': 2.5},
+      },
+      {
+        'id': 'gmw-custom-draw-fill',
+        'type': 'fill',
+        'source': customDrawSourceId,
+        'filter': [
+          '==',
+          ['geometry-type'],
+          'Polygon',
+        ],
+        'paint': {'fill-color': '#00C5BD', 'fill-opacity': 0.2},
+      },
+      {
+        'id': 'gmw-custom-draw-outline',
+        'type': 'line',
+        'source': customDrawSourceId,
+        'filter': [
+          'in',
+          ['geometry-type'],
+          [
+            'literal',
+            ['LineString', 'Polygon'],
+          ],
+        ],
+        'paint': {
+          'line-color': '#006A65',
+          'line-width': 2.5,
+          'line-dasharray': [2, 1.5],
+        },
+      },
+      {
+        'id': 'gmw-custom-draw-vertices',
+        'type': 'circle',
+        'source': customDrawSourceId,
+        'filter': [
+          '==',
+          ['geometry-type'],
+          'Point',
+        ],
+        'paint': {
+          'circle-radius': 5.5,
+          'circle-color': '#FFFFFF',
+          'circle-stroke-color': '#006A65',
+          'circle-stroke-width': 2.5,
+        },
+      },
+    ]);
+
     // 3. GPS User Location Puck (always on top)
     layers.addAll([
       {
@@ -1108,6 +1191,87 @@ class MapStyleBuilder {
 
   static double _roundOpacity(double value) =>
       double.parse(value.clamp(0.0, 1.0).toStringAsFixed(3));
+
+  static Map<String, Object?> buildCustomAreaFeatureCollection(
+    GeoMultiPolygon? geometry,
+  ) {
+    if (geometry == null || geometry.isEmpty) {
+      return const {'type': 'FeatureCollection', 'features': <Object?>[]};
+    }
+    return geometry.toFeatureCollection();
+  }
+
+  static Map<String, Object?> buildCustomDrawFeatureCollection(
+    CustomAreaDrawState drawState,
+  ) {
+    if (!drawState.isDrawing) {
+      return const {'type': 'FeatureCollection', 'features': <Object?>[]};
+    }
+    final features = <Map<String, Object?>>[];
+    final geom = drawState.buildGeometry();
+    if (geom != null && geom.isNotEmpty) {
+      final fc = geom.toFeatureCollection();
+      final fList = fc['features'] as List<Object?>;
+      for (final f in fList) {
+        if (f is Map<String, Object?>) features.add(f);
+      }
+    }
+
+    if (drawState.mode == CustomAreaDrawMode.polygon) {
+      final verts = drawState.vertices;
+      if (verts.length == 2) {
+        features.add({
+          'type': 'Feature',
+          'properties': const <String, Object?>{},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              for (final v in verts) [v.lon, v.lat],
+            ],
+          },
+        });
+      }
+      for (final v in verts) {
+        features.add({
+          'type': 'Feature',
+          'properties': const <String, Object?>{},
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [v.lon, v.lat],
+          },
+        });
+      }
+    } else if (drawState.mode == CustomAreaDrawMode.bbox) {
+      if (drawState.bboxCorner1 != null) {
+        features.add({
+          'type': 'Feature',
+          'properties': const <String, Object?>{},
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [
+              drawState.bboxCorner1!.lon,
+              drawState.bboxCorner1!.lat,
+            ],
+          },
+        });
+      }
+      if (drawState.bboxCorner2 != null) {
+        features.add({
+          'type': 'Feature',
+          'properties': const <String, Object?>{},
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [
+              drawState.bboxCorner2!.lon,
+              drawState.bboxCorner2!.lat,
+            ],
+          },
+        });
+      }
+    }
+
+    return {'type': 'FeatureCollection', 'features': features};
+  }
 
   static Map<String, Object?> buildUserLocationFeatureCollection({
     double? lon,
