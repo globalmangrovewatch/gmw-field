@@ -81,3 +81,6 @@ ios/Runner/GeneratedPluginRegistrant.*
 env.local.json
 env.*.json
 !env.example.json
+
+# Local agent session handoff
+docs/SESSION_HANDOFF.md
