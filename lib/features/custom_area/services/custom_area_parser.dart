@@ -25,10 +25,10 @@ class CustomAreaParser {
   const CustomAreaParser._();
 
   /// Soft warning threshold (confirm with estimated chunk count).
-  static const double warnAreaKm2 = 500.0;
+  static const double warnAreaKm2 = 2500.0;
 
   /// Hard client-side cap to protect mobile memory and bandwidth.
-  static const double maxAreaKm2 = 2500.0;
+  static const double maxAreaKm2 = 10000.0;
 
   static Future<
     ({

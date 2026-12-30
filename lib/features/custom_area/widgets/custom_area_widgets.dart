@@ -150,7 +150,7 @@ Future<void> _pickAndAnalyzeFile(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// Applies the `500 km²` soft warning and `2,500 km²` hard-cap guardrails
+/// Applies the `2,500 km²` soft warning and `10,000 km²` hard-cap guardrails
 /// before launching [CustomAreaAnalysisNotifier.analyze].
 Future<void> confirmAndStartCustomAreaAnalysis({
   required BuildContext context,
