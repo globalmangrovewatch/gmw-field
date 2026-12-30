@@ -887,8 +887,7 @@ class _GmwMapCanvasState extends ConsumerState<GmwMapCanvas> {
           case final CircleStyleLayer alertsLayer) {
         alertsLayer
           ..visible = alerts.enabled && !anim.isActive
-          ..opacity = Expression.literal(alerts.opacity)
-          ..strokeOpacity = Expression.literal(alerts.opacity);
+          ..opacity = Expression.literal(alerts.opacity);
         if (alertsLayer.sourceLayerId != null) {
           final alertsFilter = MapStyleBuilder.buildAlertsDateFilter(
             portolanCatalog: portolan,

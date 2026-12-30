@@ -919,20 +919,7 @@ class MapStyleBuilder {
                     25,
                     '#FFC201',
                   ],
-                  'circle-stroke-color': '#FFFFFF',
-                  'circle-stroke-width': [
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    6,
-                    0.0,
-                    10,
-                    0.5,
-                    14,
-                    1.0,
-                  ],
                   'circle-opacity': _roundOpacity(config.opacity),
-                  'circle-stroke-opacity': _roundOpacity(config.opacity),
                 }
               : <String, Object?>{
                   'circle-radius': 8.0,
@@ -951,10 +938,7 @@ class MapStyleBuilder {
                     '#A21CAF',
                     '#DC2626',
                   ],
-                  'circle-stroke-color': '#FFFFFF',
-                  'circle-stroke-width': 2.0,
                   'circle-opacity': _roundOpacity(config.opacity),
-                  'circle-stroke-opacity': _roundOpacity(config.opacity),
                 };
           final alertsLayer = <String, Object?>{
             'id': alertsCircleLayerId,
