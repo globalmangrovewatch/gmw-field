@@ -763,10 +763,88 @@ void main() {
       },
     );
 
+    test('computeWeightedAnalysisProgress is strictly monotonic', () {
+      expect(
+        computeWeightedAnalysisProgress(
+          stage: AnalysisStage.preparing,
+          completed: 0,
+          total: 0,
+        ),
+        isNull,
+      );
+
+      final p1 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.extentIndex,
+        completed: 1,
+        total: 2,
+      )!;
+      final p2 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.extentIndex,
+        completed: 2,
+        total: 2,
+        previous: p1,
+      )!;
+      // Even if a subsequent stage reports 0 completed, it must not regress.
+      final p3 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.extentChunks,
+        completed: 0,
+        total: 10,
+        previous: p2,
+      )!;
+      final p4 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.extentChunks,
+        completed: 5,
+        total: 10,
+        previous: p3,
+      )!;
+      final p5 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.alertsLookup,
+        completed: 0,
+        total: 4,
+        previous: p4,
+      )!;
+      final p6 = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.alertsTiles,
+        completed: 4,
+        total: 4,
+        previous: p5,
+      )!;
+      // Regressing call with stale completed count is clamped to previous.
+      final pRegress = computeWeightedAnalysisProgress(
+        stage: AnalysisStage.extentIndex,
+        completed: 0,
+        total: 2,
+        previous: p6,
+      )!;
+
+      expect(p1, closeTo(0.075, 1e-6));
+      expect(p2, closeTo(0.15, 1e-6));
+      expect(p3, greaterThanOrEqualTo(p2));
+      expect(p4, closeTo(0.475, 1e-6));
+      expect(p5, closeTo(0.80, 1e-6));
+      expect(p6, closeTo(0.99, 1e-6));
+      expect(pRegress, equals(p6));
+    });
+
     testWidgets(
-      'CustomAreaProgressBanner displays phase, progress bar, and cancel',
+      'CustomAreaProgressBanner displays spinner, stage, pct, detail, and cancel',
       (tester) async {
-        final container = ProviderContainer();
+        final container = ProviderContainer(
+          overrides: [
+            customAreaAnalysisProvider.overrideWith(
+              () => _FixedAnalysisNotifier(
+                const CustomAreaAnalysisState(
+                  isRunning: true,
+                  phase: 'Analyzing mangrove extent…',
+                  completed: 5,
+                  total: 12,
+                  overallProgress: 0.47,
+                  detailLabel: 'Chunk 5 of 12',
+                ),
+              ),
+            ),
+          ],
+        );
         addTearDown(container.dispose);
 
         await tester.pumpWidget(
@@ -784,13 +862,100 @@ void main() {
           find.byKey(const Key('custom_area_progress_banner')),
           findsOneWidget,
         );
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        expect(find.text('Analyzing mangrove extent…'), findsOneWidget);
+        expect(
+          find.byKey(const Key('custom_area_progress_pct')),
+          findsOneWidget,
+        );
+        expect(find.text('47%'), findsOneWidget);
+        expect(
+          find.byKey(const Key('custom_area_progress_detail')),
+          findsOneWidget,
+        );
+        expect(find.text('Chunk 5 of 12 · Cancel anytime'), findsOneWidget);
         expect(
           find.byKey(const Key('btn_cancel_custom_analysis')),
           findsOneWidget,
         );
-        expect(find.byType(LinearProgressIndicator), findsOneWidget);
-        expect(find.text('Analyzing custom area…'), findsOneWidget);
       },
     );
+
+    for (final size in const [Size(390, 844), Size(1280, 800)]) {
+      testWidgets(
+        'MapScreen shows progress banner over draw bar during analysis at ${size.width.toInt()}x${size.height.toInt()}',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+
+          final container = ProviderContainer(
+            overrides: [
+              localDataCatalogProvider.overrideWith(
+                (ref) async => const LocalDataCatalog(
+                  storageDirectoryPath: '',
+                  pmtilesSourceLayer: 'gmw_extent',
+                  basemapGeoJson: '{}',
+                  extentGeoJson: '{}',
+                  changeGeoJson: '{}',
+                  alertsGeoJson: '{}',
+                  totalBytesOnDisk: 0,
+                ),
+              ),
+              customAreaAnalysisProvider.overrideWith(
+                () => _FixedAnalysisNotifier(
+                  const CustomAreaAnalysisState(
+                    isRunning: true,
+                    phase: 'Analyzing mangrove extent…',
+                    overallProgress: 0.42,
+                    detailLabel: 'Chunk 3 of 7',
+                  ),
+                ),
+              ),
+            ],
+          );
+          addTearDown(container.dispose);
+
+          container.read(customAreaDrawProvider.notifier).startPolygon();
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: GmwTheme.light(),
+                home: MapScreen(mapBuilder: (_, _) => const SizedBox.shrink()),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(
+            find.byKey(const Key('custom_area_progress_banner')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('custom_area_draw_bar')), findsNothing);
+          expect(find.text('42%'), findsOneWidget);
+
+          // Canceling restores the Draw Bar so user can adjust and retry.
+          await tester.tap(find.byKey(const Key('btn_cancel_custom_analysis')));
+          await tester.pump();
+
+          expect(
+            find.byKey(const Key('custom_area_progress_banner')),
+            findsNothing,
+          );
+          expect(find.byKey(const Key('custom_area_draw_bar')), findsOneWidget);
+        },
+      );
+    }
   });
+}
+
+class _FixedAnalysisNotifier extends CustomAreaAnalysisNotifier {
+  _FixedAnalysisNotifier(this._initial);
+
+  final CustomAreaAnalysisState _initial;
+
+  @override
+  CustomAreaAnalysisState build() => _initial;
 }

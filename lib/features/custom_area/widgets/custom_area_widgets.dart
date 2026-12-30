@@ -100,21 +100,35 @@ Future<void> _pickAndAnalyzeFile(BuildContext context, WidgetRef ref) async {
     );
     if (files.isEmpty || !context.mounted) return;
     final picked = files.first;
-    final bytes = await picked.readAsBytes();
-    if (!context.mounted) return;
-    if (bytes.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Could not read selected file bytes.')),
-        );
-      return;
-    }
+    final analysisNotifier = ref.read(customAreaAnalysisProvider.notifier);
+    analysisNotifier.beginFileParsing(picked.name);
+    final ({
+      GeoMultiPolygon geometry,
+      String suggestedName,
+      CustomAreaSourceType sourceType,
+    })
+    parsed;
+    try {
+      final bytes = await picked.readAsBytes();
+      if (!context.mounted) return;
+      if (bytes.isEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Could not read selected file bytes.'),
+            ),
+          );
+        return;
+      }
 
-    final parsed = await CustomAreaParser.parseBytes(
-      bytes: bytes,
-      fileName: picked.name,
-    );
+      parsed = await CustomAreaParser.parseBytes(
+        bytes: bytes,
+        fileName: picked.name,
+      );
+    } finally {
+      analysisNotifier.clearParsingState();
+    }
     if (!context.mounted) return;
     await confirmAndStartCustomAreaAnalysis(
       context: context,
@@ -209,6 +223,9 @@ class CustomAreaDrawBar extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final drawState = ref.watch(customAreaDrawProvider);
+    final isAnalyzing = ref.watch(
+      customAreaAnalysisProvider.select((s) => s.isRunning),
+    );
     final areas = ref.watch(customAreasProvider);
     final geom = drawState.buildGeometry();
     final areaKm2 = drawState.liveAreaKm2;
@@ -318,7 +335,7 @@ class CustomAreaDrawBar extends ConsumerWidget {
                     horizontal: GmwSpacing.gutterMd,
                   ),
                 ),
-                onPressed: geom == null
+                onPressed: geom == null || isAnalyzing
                     ? null
                     : () => unawaited(
                         confirmAndStartCustomAreaAnalysis(
@@ -348,6 +365,13 @@ class CustomAreaProgressBanner extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final state = ref.watch(customAreaAnalysisProvider);
+    final pct = state.overallProgress != null
+        ? (state.overallProgress! * 100).round().clamp(0, 100)
+        : null;
+    final detailText =
+        state.detailLabel != null && state.detailLabel!.isNotEmpty
+        ? '${state.detailLabel} · Cancel anytime'
+        : 'Cancel anytime';
 
     return Container(
       key: const Key('custom_area_progress_banner'),
@@ -364,24 +388,74 @@ class CustomAreaProgressBanner extends ConsumerWidget {
         boxShadow: const [GmwShadows.floatingControl],
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(width: GmwSpacing.gutterMd),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  state.phase.isEmpty ? 'Analyzing custom area…' : state.phase,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        state.phase.isEmpty
+                            ? 'Analyzing custom area…'
+                            : state.phase,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (pct != null) ...[
+                      const SizedBox(width: GmwSpacing.gutterXs),
+                      Text(
+                        '$pct%',
+                        key: const Key('custom_area_progress_pct'),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: GmwSpacing.gutterXs),
-                LinearProgressIndicator(value: state.progress),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(GmwRadii.full),
+                  child: LinearProgressIndicator(
+                    value: state.overallProgress,
+                    minHeight: 6,
+                    color: scheme.primary,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  detailText,
+                  key: const Key('custom_area_progress_detail'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(width: GmwSpacing.gutterSm),
+          const SizedBox(width: GmwSpacing.gutterXs),
           IconButton(
             key: const Key('btn_cancel_custom_analysis'),
             tooltip: 'Cancel analysis',

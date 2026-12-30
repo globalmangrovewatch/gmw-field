@@ -493,9 +493,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 460),
-                          child: isDrawingCustom
-                              ? const CustomAreaDrawBar()
-                              : const CustomAreaProgressBanner(),
+                          child: isAnalyzingCustom
+                              ? const CustomAreaProgressBanner()
+                              : const CustomAreaDrawBar(),
                         ),
                       ),
                     ),
@@ -539,9 +539,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
                           left: GmwSpacing.pageMargin,
                           right: GmwSpacing.pageMargin,
                           bottom: clampedBottom,
-                          child: isDrawingCustom
-                              ? const CustomAreaDrawBar()
-                              : const CustomAreaProgressBanner(),
+                          child: isAnalyzingCustom
+                              ? const CustomAreaProgressBanner()
+                              : const CustomAreaDrawBar(),
                         );
                       }
 

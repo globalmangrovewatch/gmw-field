@@ -173,6 +173,36 @@ final customAreaDrawProvider =
       CustomAreaDrawNotifier.new,
     );
 
+/// Normalized pipeline stages for monotonic overall progress reporting.
+enum AnalysisStage {
+  preparing,
+  extentIndex,
+  extentChunks,
+  alertsLookup,
+  alertsTiles,
+}
+
+/// Maps multi-stage analysis progress onto a smooth, strictly monotonic
+/// `0.0..0.99` overall fraction (`null` while indeterminate in [AnalysisStage.preparing]).
+double? computeWeightedAnalysisProgress({
+  required AnalysisStage stage,
+  required int completed,
+  required int total,
+  double previous = 0.0,
+}) {
+  if (stage == AnalysisStage.preparing) return null;
+  final fraction = total > 0 ? (completed / total).clamp(0.0, 1.0) : 0.0;
+  final (double start, double end) = switch (stage) {
+    AnalysisStage.preparing => (0.0, 0.0),
+    AnalysisStage.extentIndex => (0.00, 0.15),
+    AnalysisStage.extentChunks => (0.15, 0.80),
+    AnalysisStage.alertsLookup => (0.80, 0.85),
+    AnalysisStage.alertsTiles => (0.85, 0.99),
+  };
+  final raw = start + (end - start) * fraction;
+  return math.max(previous, raw).clamp(0.0, 0.99);
+}
+
 /// Progress state for an active client-side Zarr v3 + Alerts analysis.
 @immutable
 class CustomAreaAnalysisState {
@@ -181,6 +211,8 @@ class CustomAreaAnalysisState {
     this.phase = '',
     this.completed = 0,
     this.total = 0,
+    this.overallProgress,
+    this.detailLabel,
     this.errorMessage,
   });
 
@@ -188,10 +220,16 @@ class CustomAreaAnalysisState {
   final String phase;
   final int completed;
   final int total;
+
+  /// Normalized monotonic progress in `0.0..1.0`, or `null` when indeterminate.
+  final double? overallProgress;
+
+  /// Optional secondary step detail (e.g. `'Chunk 5 of 12'`).
+  final String? detailLabel;
+
   final String? errorMessage;
 
-  double? get progress =>
-      total > 0 ? (completed / total).clamp(0.0, 1.0) : null;
+  double? get progress => overallProgress;
 }
 
 class CustomAreaAnalysisNotifier extends Notifier<CustomAreaAnalysisState> {
@@ -214,6 +252,25 @@ class CustomAreaAnalysisNotifier extends Notifier<CustomAreaAnalysisState> {
     }
   }
 
+  /// Displays immediate indeterminate feedback while reading/decoding an
+  /// uploaded vector file before launching [analyze].
+  void beginFileParsing(String fileName) {
+    if (state.isRunning) return;
+    state = CustomAreaAnalysisState(
+      isRunning: true,
+      phase: 'Parsing $fileName…',
+      overallProgress: null,
+      detailLabel: 'Reading geometry',
+    );
+  }
+
+  /// Clears the transient parsing state before guardrail dialogs or on error.
+  void clearParsingState() {
+    if (_cancelToken == null && state.isRunning) {
+      state = const CustomAreaAnalysisState();
+    }
+  }
+
   /// Analyzes [geometry] against S3 Zarr v3 extent + Alerts PMTiles, saves
   /// the resulting [CustomArea], activates it, and switches to the Stats tab.
   Future<CustomArea?> analyze({
@@ -221,13 +278,15 @@ class CustomAreaAnalysisNotifier extends Notifier<CustomAreaAnalysisState> {
     required String name,
     required CustomAreaSourceType sourceType,
   }) async {
-    if (state.isRunning) return null;
+    if (state.isRunning && _cancelToken != null) return null;
     final token = CancellationToken();
     _cancelToken = token;
+    var maxProgress = 0.0;
 
     state = const CustomAreaAnalysisState(
       isRunning: true,
-      phase: 'Starting analysis…',
+      phase: 'Preparing area…',
+      overallProgress: null,
     );
 
     final zarrAnalyzer = ZarrExtentAnalyzer();
@@ -239,11 +298,30 @@ class CustomAreaAnalysisNotifier extends Notifier<CustomAreaAnalysisState> {
         cancelToken: token,
         onProgress: (completed, total, phase) {
           if (token.isCancelled) return;
-          state = CustomAreaAnalysisState(
-            isRunning: true,
-            phase: phase,
+          final isIndex = phase.startsWith('Reading');
+          final stage = isIndex
+              ? AnalysisStage.extentIndex
+              : AnalysisStage.extentChunks;
+          final nextProgress = computeWeightedAnalysisProgress(
+            stage: stage,
             completed: completed,
             total: total,
+            previous: maxProgress,
+          );
+          if (nextProgress != null) maxProgress = nextProgress;
+          state = CustomAreaAnalysisState(
+            isRunning: true,
+            phase: isIndex
+                ? 'Reading extent index…'
+                : 'Analyzing mangrove extent…',
+            completed: completed,
+            total: total,
+            overallProgress: nextProgress,
+            detailLabel: total > 0
+                ? (isIndex
+                      ? 'Shard $completed of $total'
+                      : 'Chunk $completed of $total')
+                : null,
           );
         },
       );
@@ -260,11 +338,30 @@ class CustomAreaAnalysisNotifier extends Notifier<CustomAreaAnalysisState> {
           cancelToken: token,
           onProgress: (completed, total, phase) {
             if (token.isCancelled) return;
-            state = CustomAreaAnalysisState(
-              isRunning: true,
-              phase: phase,
+            final isLookup = phase.startsWith('Checking');
+            final stage = isLookup
+                ? AnalysisStage.alertsLookup
+                : AnalysisStage.alertsTiles;
+            final nextProgress = computeWeightedAnalysisProgress(
+              stage: stage,
               completed: completed,
               total: total,
+              previous: maxProgress,
+            );
+            if (nextProgress != null) maxProgress = nextProgress;
+            state = CustomAreaAnalysisState(
+              isRunning: true,
+              phase: isLookup
+                  ? 'Checking disturbance alerts…'
+                  : 'Analyzing disturbance alerts…',
+              completed: completed,
+              total: total,
+              overallProgress: nextProgress,
+              detailLabel: total > 0
+                  ? (isLookup
+                        ? 'Scanning $total tiles'
+                        : 'Tile $completed of $total')
+                  : null,
             );
           },
         );
