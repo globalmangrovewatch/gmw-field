@@ -112,11 +112,11 @@ class MapStateNotifier extends Notifier<MapState> {
       activeSheetTab: MapSheetTab.layers,
       layerOrder: const [
         GmwLayerId.deforestationAlerts,
+        GmwLayerId.mangroveChange,
         GmwLayerId.mangroveExtent,
         GmwLayerId.mangroveExtent2020,
-        GmwLayerId.mangroveChange,
-        GmwLayerId.monthlyMosaics,
         GmwLayerId.tidalMarshes,
+        GmwLayerId.monthlyMosaics,
         GmwLayerId.sentinel2Cloudless,
       ],
       layers: {

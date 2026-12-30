@@ -190,10 +190,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('GMW v4.0.23 2020 (10m)'), findsOneWidget);
 
-      // 4. Verify Tidal Marshes precedes Sentinel-2 Cloudless (which is last by default).
+      // 4. Verify the requested default layer order in the Layers sheet.
       final defaultOrder = container.read(mapStateProvider).layerOrder;
-      expect(defaultOrder[defaultOrder.length - 2], GmwLayerId.tidalMarshes);
-      expect(defaultOrder.last, GmwLayerId.sentinel2Cloudless);
+      expect(defaultOrder, const [
+        GmwLayerId.deforestationAlerts,
+        GmwLayerId.mangroveChange,
+        GmwLayerId.mangroveExtent,
+        GmwLayerId.mangroveExtent2020,
+        GmwLayerId.tidalMarshes,
+        GmwLayerId.monthlyMosaics,
+        GmwLayerId.sentinel2Cloudless,
+      ]);
       final marshesSwitchFinder = find.byKey(
         const Key('layer_toggle_tidalMarshes'),
       );
