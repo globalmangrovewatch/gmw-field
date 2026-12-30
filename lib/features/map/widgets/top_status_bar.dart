@@ -354,7 +354,7 @@ class _TopStatusBarState extends ConsumerState<TopStatusBar> {
                                   if (activeAoi.id == area.id) {
                                     ref
                                         .read(mapStateProvider.notifier)
-                                        .selectAoi(gmwDefaultBangladeshAoi);
+                                        .selectAoi(gmwDefaultGlobalAoi);
                                   }
                                 },
                               ),

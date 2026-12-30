@@ -82,6 +82,13 @@ CameraUpdate buildCameraUpdateForBounds(
   required EdgeInsets padding,
   double maxZoom = 12.5,
 }) {
+  if (bounds.west < bounds.east && (bounds.east - bounds.west) >= 350.0) {
+    return const CameraUpdate.position(
+      center: Geographic(lon: 15.0, lat: 0.0),
+      zoom: 2.0,
+    );
+  }
+
   if (bounds.west > bounds.east) {
     final wrappedEast = bounds.east + 360.0;
     final rawLon = (bounds.west + wrappedEast) / 2.0;

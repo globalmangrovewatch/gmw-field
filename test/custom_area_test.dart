@@ -758,7 +758,7 @@ void main() {
         expect(container.read(customAreasProvider), isEmpty);
         expect(
           container.read(mapStateProvider).activeAoi.id,
-          gmwDefaultBangladeshAoi.id,
+          gmwDefaultGlobalAoi.id,
         );
       },
     );

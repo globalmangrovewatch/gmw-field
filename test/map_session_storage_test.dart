@@ -37,16 +37,16 @@ const _ecuadorAoi = AreaOfInterest(
 );
 
 void main() {
-  test('starts in Bangladesh (BGD) by default on first launch', () {
+  test('starts at Global (GLOBAL) by default on first launch', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
     final state = container.read(mapStateProvider);
-    expect(state.activeAoi.id, 'BGD');
-    expect(state.activeAoi.name, 'Bangladesh');
-    expect(state.activeAoi.lon, closeTo(89.8, 1e-6));
-    expect(state.activeAoi.lat, closeTo(22.1, 1e-6));
-    expect(state.activeAoi.defaultZoom, closeTo(7.5, 1e-6));
+    expect(state.activeAoi.id, 'GLOBAL');
+    expect(state.activeAoi.name, 'Global');
+    expect(state.activeAoi.lon, closeTo(15.0, 1e-6));
+    expect(state.activeAoi.lat, closeTo(0.0, 1e-6));
+    expect(state.activeAoi.defaultZoom, closeTo(2.0, 1e-6));
     expect(state.savedCamera, isNull);
     for (final id in GmwLayerId.values) {
       expect(state.layer(id).opacity, 1.0);

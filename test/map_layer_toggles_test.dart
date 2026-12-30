@@ -65,7 +65,7 @@ void main() {
       // Verify stub map canvas, top AOI title, Offline pill, North Arrow, and GPS button
       // (with Layers and Download FABs removed from the map canvas).
       expect(find.byKey(const Key('mock_map_canvas')), findsOneWidget);
-      expect(find.text('Bangladesh'), findsOneWidget);
+      expect(find.text('Global'), findsOneWidget);
       expect(find.text('Offline'), findsAtLeastNWidgets(1));
       expect(find.byKey(const Key('fab_north_arrow')), findsOneWidget);
       expect(find.byKey(const Key('fab_gps_locate')), findsOneWidget);

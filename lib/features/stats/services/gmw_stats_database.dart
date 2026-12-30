@@ -18,7 +18,7 @@ class GmwStatsDatabase {
        _ownsHttpClient = httpClient == null;
 
   static const String bundledDbAsset = 'assets/sample_data/gmw_stats.sqlite';
-  static const String bundledDbUpdatedAt = '2026-12-28T18:00:00Z';
+  static const String bundledDbUpdatedAt = '2026-12-30T14:00:00Z';
 
   final DocumentsDirectoryProvider? documentsDirectoryProvider;
   final AssetBundle _assetBundle;
@@ -131,7 +131,7 @@ class GmwStatsDatabase {
       rows = db.select(
         '''
         SELECT * FROM aois
-        ORDER BY name ASC
+        ORDER BY CASE WHEN id = 'GLOBAL' THEN 0 ELSE 1 END, name ASC
         LIMIT ?
         ''',
         [limit],

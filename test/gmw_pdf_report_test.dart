@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gmw_mobile/core/constants/gmw_aois.dart';
 import 'package:gmw_mobile/core/theme/gmw_theme.dart';
 import 'package:gmw_mobile/features/map/models/map_layer_state.dart';
 import 'package:gmw_mobile/features/map/widgets/region_overview_panel.dart';
@@ -115,7 +114,7 @@ void main() {
       addTearDown(db.close);
 
       final stats = db.getStatsForAoi(
-        aoiId: gmwDefaultBangladeshAoi.id,
+        aoiId: 'BGD',
         extentYear: 2025,
         netChangeStartYear: 1985,
         netChangeEndYear: 2025,

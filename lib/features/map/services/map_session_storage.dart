@@ -206,7 +206,7 @@ class PersistedAppSession {
     return PersistedAppSession(
       activeAoi: rawAoi != null
           ? AreaOfInterest.fromJson(rawAoi)
-          : gmwDefaultBangladeshAoi,
+          : gmwDefaultGlobalAoi,
       basemap: parseBasemap(json['basemap'] as String?),
       activeSheetTab: parseTab(json['activeSheetTab'] as String?),
       layerOrder: parsedOrder,

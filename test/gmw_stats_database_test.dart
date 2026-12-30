@@ -48,11 +48,15 @@ void main() {
     expect(db.getMetadata('dataset'), 'GMW v4.1.12 (corrected area)');
 
     final allAois = db.searchAois('');
-    expect(allAois, hasLength(129));
+    expect(allAois, hasLength(130));
+    expect(allAois.first.id, 'GLOBAL');
+    expect(allAois.first.name, 'Global');
+    expect(allAois.first.category, 'Global');
     final names = allAois.map((a) => a.name).toList();
     expect(
       names,
       containsAll([
+        'Global',
         'Australia',
         'Bangladesh',
         'Brazil',
@@ -68,7 +72,27 @@ void main() {
         'Thailand',
       ]),
     );
-    expect(allAois.every((a) => a.category == 'Country'), isTrue);
+    final countryAois = allAois.where((a) => a.id != 'GLOBAL').toList();
+    expect(countryAois, hasLength(129));
+    expect(countryAois.every((a) => a.category == 'Country'), isTrue);
+
+    // Verify Global aggregated stats match the sum of all 129 countries.
+    final global2025 = db.getStatsForAoi(
+      aoiId: 'GLOBAL',
+      extentYear: 2025,
+      netChangeStartYear: 1985,
+      netChangeEndYear: 2025,
+      alertRefMonth: 'Jan 2019',
+      alertTargetMonth: 'Oct 2026',
+    );
+    expect(global2025, isNotNull);
+    expect(global2025!.extentAreaHa, closeTo(14728364.3, 1.0));
+    expect(global2025.extentLower95Ha, closeTo(13737101.7, 1.0));
+    expect(global2025.extentUpper95Ha, closeTo(16142241.7, 1.0));
+    expect(global2025.netChangeHa, closeTo(47719.0, 1.0));
+    expect(global2025.gainHa, closeTo(2034021.2, 1.0));
+    expect(global2025.lossHa, closeTo(-1986302.1, 1.0));
+    expect(global2025.totalAlerts, 1078582);
 
     // Verify antimeridian country (Fiji) has sane Pacific coordinates and
     // countries without change workbooks (Kuwait) still return extent stats cleanly.
@@ -236,7 +260,7 @@ void main() {
     addTearDown(db.close);
 
     expect(db.getMetadata('updated_at'), GmwStatsDatabase.bundledDbUpdatedAt);
-    expect(db.searchAois(''), hasLength(129));
+    expect(db.searchAois(''), hasLength(130));
   });
 
   test('all 129 countries have 2025 coastal mangrove bboxes with antimeridian handling and coastal camera targeting', () async {
@@ -256,8 +280,10 @@ void main() {
 
     expect(db.getMetadata('mangrove_bbox_source'), 'GMW v4.1.12 (2025)');
     final allAois = db.searchAois('');
-    expect(allAois, hasLength(129));
-    for (final aoi in allAois) {
+    expect(allAois, hasLength(130));
+    final countryAois = allAois.where((a) => a.category == 'Country').toList();
+    expect(countryAois, hasLength(129));
+    for (final aoi in countryAois) {
       expect(aoi.hasMangroveBbox, isTrue, reason: '${aoi.id} missing bbox');
     }
 

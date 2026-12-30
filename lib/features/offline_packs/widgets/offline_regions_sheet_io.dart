@@ -76,7 +76,7 @@ class OfflineRegionsSheet extends ConsumerWidget {
           label: Text(
             downloadState.isDownloading
                 ? 'Updating ${downloadState.packName ?? "Country"}…'
-                : activeAoi.isCustom
+                : (activeAoi.isCustom || activeAoi.isGlobal)
                 ? 'Download Country'
                 : 'Download ${activeAoi.name}',
             maxLines: 1,

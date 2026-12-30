@@ -107,7 +107,7 @@ class MapStateNotifier extends Notifier<MapState> {
         ? BasemapMode.light
         : BasemapMode.satellite;
     final defaultState = MapState(
-      activeAoi: gmwDefaultBangladeshAoi,
+      activeAoi: gmwDefaultGlobalAoi,
       basemap: defaultBasemap,
       activeSheetTab: MapSheetTab.layers,
       layerOrder: const [
